@@ -9,6 +9,8 @@ Spec: `dev/specs/harald-v1.md`
 - After a rebuild, each card's link to `lexicon.db` is re-resolved without touching the card's own copy.
 - Cards whose entry changed, disappeared or became ambiguous are listed only by `harald check`; nothing is shown automatically at startup.
 - If an entry that cards were built from disappears or splits, those cards still study correctly from their own content.
+- A conjugation card holds several tenses (issue 037); it is flagged as one card
+  and its diff names each changed form.
 - Upstream content is never taken over silently; changes apply only through a repair action the user chooses in `check`.
 - `check` is reachable from the CLI and from the TUI (Home → Check); nothing is shown at startup.
 - Each flagged card offers the actions its flag allows: relink, accept upstream, keep own copy.

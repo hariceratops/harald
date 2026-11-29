@@ -7,8 +7,7 @@ Spec: `dev/inbox/spec-revision-single-conjugation-card.md`
 
 ## Acceptance Criteria
 
-- Add word on a verb that has a conjugation card shows that card's tenses as
-  "(has cards)".
+- The "(has cards)" marks of issue 037 still hold.
 - Given a live `anrufen` card (Präsens, Perfekt) with reviews, ticking
   Präteritum leaves exactly one live conjugation card for `anrufen`. It is new
   and holds Präsens, Perfekt and Präteritum.

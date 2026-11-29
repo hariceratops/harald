@@ -26,5 +26,7 @@ Spec: `dev/inbox/spec-revision-single-conjugation-card.md`
 - A person with no form is left out and named at Confirm. A tense with no forms
   is left out and named. If no ticked tense has a form, the card is refused and
   named.
+- Add word on a verb that has a conjugation card shows that card's tenses as
+  "(has cards)".
 - A two-tense card studies at 40x30, 40x12 and 100x30.
 - `docs/user/study.md` describes the one card per verb.
