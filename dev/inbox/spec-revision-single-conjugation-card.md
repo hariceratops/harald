@@ -29,8 +29,6 @@ A verb gets at most one conjugation card. It holds every tense the user ticked f
 - **Adding a tense later.** A later Add word on a verb that already has a conjugation card shows that card's tenses as "(has cards)". If it ticks a tense the card lacks, a new conjugation card covering all ticked tenses replaces the old card. Schedule and history go as on upgrade:
   - the old card is deleted in the spec's sense, and its review history is kept;
   - the new card starts as new, with no schedule carried over.
-
-  What the new card copies, and the edge cases, are open questions 4-7.
 - **Unchanged:**
   - the Stammformen card, which stays its own card;
   - the `conjugation` FSRS scope and card type;
@@ -70,13 +68,6 @@ These are requirements. How to meet them is the architect's decision.
 2. **"1 or 2 wrong" is lenient on large cards.** Two wrong forms out of 6 is a third of the card. Out of 24 it is a twelfth. Either way the grade is Hard, never Again. If the audit or real use shows weak tenses surviving on Hard, a proportional threshold is the obvious revision.
 3. **Missed-tense granularity is lost to FSRS.** One schedule now covers every tense on the card, so a tense that keeps failing pulls the strong ones back with it. This is the cost of the user's choice, and it is recorded here so it can be revisited.
 
-Items 4-7 follow from the decision on adding a tense later. The decision does not settle them, and they need the user's answer before this is applied.
-
-4. **What the replacement card copies.** The newly ticked tense comes from `lexicon.db`. For the tenses the old card already held, the replacement could copy the old card's own forms, as the upgrade does, or take them fresh from `lexicon.db`. The same goes for the hint, separable prefix and reflexive flag, and for persons the old card lacked that upstream now has. A fresh copy takes upstream changes, and loses edits made to the old card (issue 017), without `harald check` ever reporting them.
-5. **Unticking a "(has cards)" tense.** The rule says the new card covers all ticked tenses. It does not say whether the old card's tenses can be unticked at the later Add word, nor, if they can, whether the replacement drops them.
-6. **A newly ticked tense with no forms.** Such a tense is left out and named. If every newly ticked tense is left out, the replacement would hold the same tenses as the old card but start as new. Whether the card is still replaced, or left alone, is not decided.
-7. **Warning at Confirm.** Adding a tense throws away the card's schedule. Whether Confirm says that the existing card will be replaced and start as new is not decided.
-
 ## Lines to replace in `dev/specs/harald-v1.md`
 
 **Lines 93-94**
@@ -100,7 +91,7 @@ Items 4-7 follow from the decision on adding a tense later. The decision does no
 **Lines 354-355, open question 5**
 - "Resolved; see the requirements on per-(tense, person) cards and separable verbs above." becomes "Resolved; see the requirements on conjugation cards and separable verbs above. Revised 2026-11-27: one card per verb."
 
-**Open Questions**, add items 1 and 2 of "Open Questions and risks" above, and any of items 4-7 still open when this is applied.
+**Open Questions**, add items 1 and 2 of "Open Questions and risks" above.
 
 Lines 146-151 (separable verbs), 155-156 (a card type refused over missing forms) and 174-176 (sibling burying by card type) stay as they are.
 
