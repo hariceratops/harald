@@ -2,13 +2,13 @@
 
 Flavor: minimal (single user, who is both operator and consumer).
 
-Raised 2026-11-27 from the user's week of use: "importantly all conjugation going forward in single card since there is a card explosion now". Issue 013 makes six cards per ticked tense, so three tenses on ten verbs add 180 cards. The user decided the four questions below on 2026-11-27. They later decided how a tense added to an existing card behaves (recorded 2026-11-28; see "Adding a tense later" under Goals). Line numbers refer to `dev/specs/harald-v1.md` and `dev/design/harald-v1.md` as they are on main.
+Raised 2026-11-27 from the user's week of use: "importantly all conjugation going forward in single card since there is a card explosion now". Issue 013 makes six cards per ticked tense, so three tenses on ten verbs add 180 cards. The user decided the four questions below on 2026-11-27. They later decided how a tense added to an existing card behaves (recorded 2026-11-28; see "Adding a tense later" under Goals), and dropped the conversion of existing per-person cards (recorded 2026-11-29; see Non-Goals). Line numbers refer to `dev/specs/harald-v1.md` and `dev/design/harald-v1.md` as they are on main.
 
 The user applies this after moving the spec out of `dev/specs/`.
 
 ## Overview
 
-A verb gets at most one conjugation card. It holds every tense the user ticked for that verb, each as a block of six persons, and it is answered and graded as one card. The per-(tense, person) cards of issue 013 are replaced, in new adds and in the existing `learning.db`.
+A verb gets at most one conjugation card. It holds every tense the user ticked for that verb, each as a block of six persons, and it is answered and graded as one card. New adds no longer make the per-(tense, person) cards of issue 013.
 
 ## Goals
 
@@ -22,12 +22,8 @@ A verb gets at most one conjugation card. It holds every tense the user ticked f
 
   The feedback marks each wrong row and shows the expected form under it. The main-clause note for separable verbs shows at most once per card, and only under its current condition: a wrong answer in a tense whose forms end in the prefix.
 - **Missing forms.** A tense block holds only the persons the data has. `nieseln` Präsens gets er/sie/es and sie/Sie. Confirm names the missing ones, as today (`Präsens (ich, du, wir, ihr)`). A ticked tense with no forms at all is left out and named (`Präteritum (all persons)`). If no ticked tense has a form, the card is refused and named.
-- **Existing cards are replaced.** When `learning.db` is upgraded, every verb that has live per-person conjugation cards gets one new conjugation card. It holds the tenses those cards covered and the persons they had.
-  - The old cards are deleted in the spec's sense: they leave study and every listing, and their review history is kept.
-  - The new card starts as new, with no schedule carried over.
-  - It is built from the old cards' own copies (forms, hint, separable prefix, reflexive flag), so the upgrade needs no `lexicon.db` and takes no upstream content.
-- **Adding a tense later.** A later Add word on a verb that already has a conjugation card shows that card's tenses as "(has cards)". If it ticks a tense the card lacks, a new conjugation card covering all ticked tenses replaces the old card. Schedule and history go as on upgrade:
-  - the old card is deleted in the spec's sense, and its review history is kept;
+- **Adding a tense later.** A later Add word on a verb that already has a conjugation card shows that card's tenses as "(has cards)". If it ticks a tense the card lacks, a new conjugation card covering all ticked tenses replaces the old card:
+  - the old card is deleted in the spec's sense: it leaves study and every listing, and its review history is kept;
   - the new card starts as new, with no schedule carried over.
 - **Unchanged:**
   - the Stammformen card, which stays its own card;
@@ -38,15 +34,14 @@ A verb gets at most one conjugation card. It holds every tense the user ticked f
 **Testable criteria**
 - Adding `anrufen` with Präsens and Perfekt ticked creates exactly one conjugation card with 12 fields. `rufe an` and `habe angerufen` are among the right answers.
 - On one card, no wrong forms grades Good, 2 wrong grades Hard, and 3 wrong grades Again, whatever the tenses.
-- Take a `learning.db` with 12 per-person cards for `anrufen` (Präsens, Perfekt), 6 for `laufen` (Präsens), and their reviews. After the upgrade it has two live conjugation cards. Both are new, they hold those tenses, and every earlier review row is still there.
 - Take a live `anrufen` conjugation card (Präsens, Perfekt) with reviews. A later Add word that ticks Präteritum leaves one live conjugation card for `anrufen`. It is new, it holds Präsens, Perfekt and Präteritum, and every review row of the old card is still there.
-- An upgrade that is interrupted leaves `learning.db` as it was before.
 - A two-tense card studies at 40x30, 40x12 and 100x30, and the focused field is never hidden behind the scroll.
 
 ## Non-Goals
 
 - No per-tense or per-person conjugation cards, not even as an option.
-- No schedule carried over from the old cards, on upgrade or when a tense is added later.
+- No schedule carried over from the old card when a tense is added later.
+- No conversion of existing per-person conjugation cards in `learning.db`. Practising a migration is a possible side quest for learning, not part of this.
 - No merging of Stammformen into the conjugation card.
 - No change to which tenses are offered, and no imperative.
 - No per-person choice within a tense.
@@ -59,7 +54,6 @@ These are requirements. How to meet them is the architect's decision.
 - The card's content is its own copy of every slot it asks, as today, so it studies whatever happens upstream. `harald check` treats the card as changed when any of its slots, or its separable prefix, differs from upstream.
 - One review row per check. Its `answer` holds every typed field, so the audit and later optimisation can still see which forms failed.
 - A grade is still stored the moment it is given. A kill while fields are half filled loses only those keystrokes. That is still "at most the card on screen", but the card is now larger.
-- The upgrade is the first real `learning.db` migration of stored cards. It is all or nothing, and the backup written before any upgrade (issue 010) still applies.
 - Hard now comes from conjugation cards as well as meaning cards. The summary already counts Hard as answered correctly.
 
 ## Open Questions and risks
@@ -83,10 +77,9 @@ These are requirements. How to meet them is the architect's decision.
 - "If the data lacks a form for a (tense, person), only that card is refused, and the confirm step names it (for example `Präsens (ich, du, wir, ihr)`). The other cards are still created." becomes "If the data lacks a form for a (tense, person), the card leaves that person out and the confirm step names it (for example `Präsens (ich, du, wir, ihr)`). A tense with no forms is left out the same way."
 
 **Lines 172-185, Study and card management**, add:
-- "Per-person conjugation cards made before this change are replaced on upgrade by one conjugation card per verb, holding the tenses they covered. The new card starts as new; the old cards are deleted and their review history is kept."
-- "If a later Add word ticks a tense that a verb's conjugation card lacks, a new conjugation card covering all ticked tenses replaces it the same way: the new card starts as new, and the old card is deleted with its review history kept."
+- "If a later Add word ticks a tense that a verb's conjugation card lacks, a new conjugation card covering all ticked tenses replaces it. The new card starts as new; the old card is deleted and its review history is kept."
 
-**Lines 212-223, Testable criteria**, add the first four criteria from Goals above.
+**Lines 212-223, Testable criteria**, add the first three criteria from Goals above.
 
 **Lines 354-355, open question 5**
 - "Resolved; see the requirements on per-(tense, person) cards and separable verbs above." becomes "Resolved; see the requirements on conjugation cards and separable verbs above. Revised 2026-11-27: one card per verb."
@@ -105,7 +98,6 @@ Lines 146-151 (separable verbs), 155-156 (a card type refused over missing forms
   - §7.12 TUI and wireframes (lines 2637-2705).
   - §7.12 burying consequence (lines 2711-2718) and "no per-tense bulk delete" (lines 2720-2725).
   - §16: lines 7809-7811 and 7887.
-  - §7.6: the first stored-card migration.
 - Issues: 013 is superseded, and is kept as the record of what was built, as 011 was. A new issue covers this. 017 (card editing) and 021 (`check`) must handle a multi-tense card.
 - User guide, `docs/user/study.md`: lines 19-20 (six cards per tense), lines 57-58 (the Conjugation row of the study table: "type one form", "Again or Good") and lines 79-81.
 - README roadmap, which follows the briefs in `dev/inbox/`.
