@@ -9,7 +9,7 @@ from harald.core.result import Result
 from harald.infrastructure.crud import crud_create
 from harald.infrastructure.infra_errors import InfrastructureError
 from harald.infrastructure.transaction_context import DbTransactionContext
-from harald.learning.content import CardPlan, NewCard, WordHint
+from harald.learning.content import CardPlan, NewCard, WordHint, conjugation_tenses
 from harald.learning.errors import LearningDbError, StorageError
 from harald.learning.models import Card, Word
 from harald.learning.scheduling import new_fsrs_state, to_naive
@@ -23,15 +23,13 @@ def _canonical(content: object) -> str:
     return json.dumps(content, sort_keys=True, ensure_ascii=False)
 
 
-_ONCE_PER_WORD = ("stammformen",)
+# forms change between builds and the hint follows the first sense picked
+_ONCE_PER_WORD = ("stammformen", "conjugation")
 
 
 def _key(card_type: str, content: dict[str, Any]) -> tuple[str, str]:
     if card_type in _ONCE_PER_WORD:
         return (card_type, "")
-    # forms change between builds and the hint follows the first sense picked
-    if card_type == "conjugation":
-        return (card_type, content["slot"])
     # a note is the learner's own and never makes a sense a different card
     return (card_type, _canonical({k: v for k, v in content.items() if k != "note"}))
 
@@ -62,6 +60,27 @@ def drop_live_duplicates(
         return Result.err(found.unwrap_err())
     existing = found.unwrap()
     return Result.ok(tuple(c for c in cards if _identity(c) not in existing))
+
+
+def held_conjugation_tenses(
+    ctx: DbTransactionContext, hint: WordHint
+) -> Result[tuple[str, ...], LearningDbError]:
+    """The tenses of the word's live conjugation card; none when it has no such card."""
+    query = (
+        select(Card.content)
+        .join(Word, Card.word_id == Word.id)
+        .where(
+            Word.lemma == hint.lemma,
+            Word.pos == hint.pos,
+            Word.discriminator == hint.discriminator,
+            Card.card_type == "conjugation",
+        )
+    )
+    return (
+        ctx.run(lambda s: s.scalar(query))
+        .map(lambda content: conjugation_tenses(content) if content is not None else ())
+        .map_err(_storage)
+    )
 
 
 def _find_word(ctx: DbTransactionContext, hint: WordHint) -> Result[Word | None, LearningDbError]:

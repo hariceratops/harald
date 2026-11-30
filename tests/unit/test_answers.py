@@ -4,6 +4,7 @@ import pytest
 from fsrs import Rating
 
 from harald.learning.answers import (
+    FieldCheck,
     Known,
     MeaningGraded,
     NoArticleStored,
@@ -87,34 +88,98 @@ def test_umlaut_digraphs_are_accepted_in_a_stammformen_answer() -> None:
     assert check_stammformen(content, ("faehrt um", "fuhr um", "hat umgefahren")).correct
 
 
-def _conjugation_card(*forms: str) -> dict[str, Any]:
-    return {"slot": "ind.perf.1sg", "forms": list(forms)}
+PERSON_IDS = ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")
+PRAESENS = ("rufe an", "rufst an", "ruft an", "rufen an", "ruft an", "rufen an")
+PERFEKT = tuple(f"{aux} angerufen" for aux in ("habe", "hast", "hat", "haben", "habt", "haben"))
+
+
+def _conjugation_card(slots: dict[str, list[str]], **extra: Any) -> dict[str, Any]:
+    return {"slots": slots, **extra}
+
+
+def _tense(stem: str, forms: tuple[str, ...]) -> dict[str, list[str]]:
+    return {f"{stem}.{p}": [f] for p, f in zip(PERSON_IDS, forms, strict=True)}
+
+
+def _right(card: dict[str, Any]) -> dict[str, str]:
+    return {slot: forms[0] for slot, forms in card["slots"].items()}
+
+
+def _one(slot: str, forms: list[str], given: str, **extra: Any) -> FieldCheck:
+    return check_conjugation(_conjugation_card({slot: forms}, **extra), {slot: given}).fields[slot]
+
+
+TWO_TENSES = _conjugation_card({**_tense("ind.pres", PRAESENS), **_tense("ind.perf", PERFEKT)})
+
+
+@pytest.mark.parametrize(
+    ("wrong", "rating"),
+    [(0, Rating.Good), (1, Rating.Hard), (2, Rating.Hard), (3, Rating.Again), (12, Rating.Again)],
+)
+def test_a_conjugation_card_is_graded_by_its_wrong_forms(wrong: int, rating: Rating) -> None:
+    given = _right(TWO_TENSES)
+    # one from each tense in turn, so the count runs over the card and not per tense
+    slots = [f"ind.{t}.{p}" for p in PERSON_IDS for t in ("pres", "perf")]
+    for slot in slots[:wrong]:
+        given[slot] = "nein"
+
+    check = check_conjugation(TWO_TENSES, given)
+
+    assert check.rating == rating
+    assert sum(not f.correct for f in check.fields.values()) == wrong
+
+
+def test_three_wrong_forms_of_a_one_tense_card_are_again() -> None:
+    card = _conjugation_card(_tense("ind.pres", PRAESENS))
+    given = {**_right(card), "ind.pres.1sg": "x", "ind.pres.2sg": "x", "ind.pres.3sg": "x"}
+
+    assert check_conjugation(card, given).rating == Rating.Again
+
+
+def test_an_empty_conjugation_field_counts_as_wrong() -> None:
+    given = {**_right(TWO_TENSES), "ind.perf.2pl": ""}
+
+    check = check_conjugation(TWO_TENSES, given)
+
+    assert check.rating == Rating.Hard
+    assert not check.fields["ind.perf.2pl"].correct
+    assert check.fields["ind.perf.2pl"].expected == "habt angerufen"
+
+
+def test_conjugation_fields_follow_the_tense_list_and_persons_whatever_the_content_order() -> None:
+    card = _conjugation_card(dict(reversed(list(TWO_TENSES["slots"].items()))))
+
+    check = check_conjugation(card, _right(card))
+
+    assert list(check.fields) == [f"ind.{t}.{p}" for t in ("pres", "perf") for p in PERSON_IDS]
+    assert [f.label for f in check.fields.values()][:6] == [
+        "ich", "du", "er/sie/es", "wir", "ihr", "sie/Sie",
+    ]  # fmt: skip
 
 
 def test_conjugation_accepts_any_listed_form_and_labels_the_person() -> None:
-    card = _conjugation_card("habe gefahren", "bin gefahren")
+    forms = ["habe gefahren", "bin gefahren"]
 
-    for form in ("habe gefahren", "bin gefahren"):
-        assert check_conjugation(card, form).correct
-    check = check_conjugation(card, "habe gefahrn")
+    for form in forms:
+        assert _one("ind.perf.1sg", forms, form).correct
+    check = _one("ind.perf.1sg", forms, "habe gefahrn")
     assert not check.correct
     assert (check.label, check.expected) == ("ich", "habe gefahren/bin gefahren")
 
 
 def test_conjugation_accepts_umlaut_digraphs_but_not_a_missing_prefix() -> None:
-    card = {"slot": "ind.pres.2sg", "forms": ["fährst um"]}
-
-    assert check_conjugation(card, "faehrst um").correct
-    assert not check_conjugation(card, "fährst").correct
+    assert _one("ind.pres.2sg", ["fährst um"], "faehrst um").correct
+    assert not _one("ind.pres.2sg", ["fährst um"], "fährst").correct
 
 
 def test_a_reflexive_conjugation_also_accepts_the_pronoun_after_the_first_word() -> None:
-    card = {"slot": "ind.perf.1sg", "forms": ["habe gefreut"], "reflexive": True}
+    def check(given: str) -> FieldCheck:
+        return _one("ind.perf.1sg", ["habe gefreut"], given, reflexive=True)
 
-    assert check_conjugation(card, "habe gefreut").correct
-    assert check_conjugation(card, "habe mich gefreut").correct
-    assert not check_conjugation(card, "habe dich gefreut").correct
-    assert check_conjugation(card, "habe mich gefreut").expected == "habe gefreut"
+    assert check("habe gefreut").correct
+    assert check("habe mich gefreut").correct
+    assert not check("habe dich gefreut").correct
+    assert check("habe mich gefreut").expected == "habe gefreut"
 
 
 def test_each_person_takes_its_own_reflexive_pronoun() -> None:
@@ -126,15 +191,15 @@ def test_each_person_takes_its_own_reflexive_pronoun() -> None:
         "2pl": "euch",
         "3pl": "sich",
     }
-    for person, pronoun in wanted.items():
-        card = {"slot": f"ind.pres.{person}", "forms": ["freue"], "reflexive": True}
-        assert check_conjugation(card, f"freue {pronoun}").correct
+    card = _conjugation_card({f"ind.pres.{p}": ["freue"] for p in wanted}, reflexive=True)
+
+    check = check_conjugation(card, {f"ind.pres.{p}": f"freue {w}" for p, w in wanted.items()})
+
+    assert check.rating == Rating.Good
 
 
 def test_a_non_reflexive_conjugation_refuses_the_pronoun() -> None:
-    card = {"slot": "ind.pres.1sg", "forms": ["koche"]}
-
-    assert not check_conjugation(card, "koche mich").correct
+    assert not _one("ind.pres.1sg", ["koche"], "koche mich").correct
 
 
 def _noun(gender: str = "m", lemma: str = "Hund", pos: str = "noun") -> dict[str, Any]:

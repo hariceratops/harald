@@ -1,6 +1,6 @@
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -10,6 +10,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
+from textual.widget import Widget
 from textual.widgets import Button, Footer, Header, Input, Static
 
 from harald.config import Config
@@ -19,6 +20,7 @@ from harald.use_cases.study import (
     AnswerConjugation,
     AnswerMeaning,
     AnswerStammformen,
+    ConjugationCheck,
     FieldCheck,
     Grade,
     MeaningGraded,
@@ -94,18 +96,38 @@ def _card_faces(
             [content["definition"], *([content["pos"]] if content.get("pos") else []), *note],
             [_word(content)],
         )
-    if card_type == "stammformen":
+    if card_type in _TYPED:
         front = [f"{content['infinitive']}  -  {content['hint']}"]
-        return "Stammformen", front, []
-    if card_type == "conjugation":
-        tense = _slot_labels(content["slot"])[0]
-        return "Conjugation", [f"{content['infinitive']}  -  {content['hint']}", "", tense], []
+        return card_type.capitalize(), front, []
     return card_type, [_word(content)], []
 
 
-def _slot_labels(slot: str) -> tuple[str, str]:
-    stem, suffix = slot.rsplit(".", 1)
-    return dict(TENSES)[stem], dict(PERSONS)[suffix]
+def _by_tense(slots: Collection[str]) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Each tense that has slots here: its name, then (slot, person) in the persons' order."""
+    blocks = []
+    for stem, name in TENSES:
+        persons = [
+            (slot, label) for suffix, label in PERSONS if (slot := f"{stem}.{suffix}") in slots
+        ]
+        if persons:
+            blocks.append((name, persons))
+    return blocks
+
+
+def _conjugation_rows(content: dict[str, Any]) -> list[Widget]:
+    rows: list[Widget] = []
+    for name, persons in _by_tense(content["slots"]):
+        rows.append(Static(name, classes="tense"))
+        rows += [
+            # the slot is the name, not the id: the next card mounts the same slots again
+            Horizontal(
+                Static(label, classes="field-label"),
+                Input(compact=True, name=slot),
+                classes="field",
+            )
+            for slot, label in persons
+        ]
+    return rows
 
 
 def _field_lines(fields: tuple[FieldCheck, ...]) -> list[str]:
@@ -118,13 +140,27 @@ def _field_lines(fields: tuple[FieldCheck, ...]) -> list[str]:
     return lines
 
 
-def _conjugation_feedback(check: FieldCheck, content: dict[str, Any]) -> list[str]:
-    lines = [*_field_lines((check,)), ""]
-    lines.append("RIGHT - graded Good" if check.correct else "WRONG - graded Again")
+def _conjugation_feedback(check: ConjugationCheck, content: dict[str, Any]) -> list[str]:
+    # the verdict comes first: at the foot of a card that scrolls it would be out of sight
+    wrong = [slot for slot, f in check.fields.items() if not f.correct]
+    lines = [
+        f"{len(wrong)} of {len(check.fields)} wrong - graded {check.rating.name}"
+        if wrong
+        else "RIGHT - graded Good"
+    ]
     prefix = content["separable_prefix"]
-    if not check.correct and prefix and any(f.endswith(f" {prefix}") for f in content["forms"]):
+    split = {
+        slot.rsplit(".", 1)[0]
+        for slot, forms in content["slots"].items()
+        if any(f.endswith(f" {prefix}") for f in forms)
+    }
+    if prefix and any(slot.rsplit(".", 1)[0] in split for slot in wrong):
         lines.append(f"trennbar: the prefix {prefix} goes to the")
         lines.append("end in main clauses")
+    lines.append("")
+    for name, persons in _by_tense(check.fields):
+        lines.append(name)
+        lines += _field_lines(tuple(check.fields[slot] for slot, _ in persons))
     return lines
 
 
@@ -211,6 +247,7 @@ class StudyScreen(Screen[None]):
                     with Horizontal(classes="field", id=f"row{i}"):
                         yield Static(label, classes="field-label", id=f"lbl{i}")
                         yield Input(compact=True, id=f"sf{i}")
+            yield Vertical(id="conj")
             yield Static(_DIGRAPHS, id="digraphs")
         with Horizontal(id="buttons"):
             yield self._button("Show answer", "reveal")
@@ -226,7 +263,7 @@ class StudyScreen(Screen[None]):
         button.can_focus = False
         return button
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         # the lexicon can go while the TUI is open (a sync, a rebuild); checking needs it
         queried = QueryLexiconInfo(self._config).execute()
         if queried.is_err:
@@ -235,10 +272,13 @@ class StudyScreen(Screen[None]):
             )
             self.app.pop_screen()
             return
-        self._next()
+        await self._next()
 
     def on_resize(self) -> None:
         self._show()
+        # Textual scrolls to a field when it takes focus, not when the keyboard shrinks the screen
+        if isinstance(self.focused, Input):
+            self.focused.scroll_visible(animate=False)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if self._card is None:
@@ -255,7 +295,7 @@ class StudyScreen(Screen[None]):
             return not checked and self._revealed and self._feedback is None and number in (1, 2)
         return True
 
-    def _next(self) -> None:
+    async def _next(self) -> None:
         asked = NextCard(self._config).execute(datetime.now(UTC))
         if asked.is_err:
             self.notify(str(asked.unwrap_err()), severity="error")
@@ -277,7 +317,19 @@ class StudyScreen(Screen[None]):
         self._shown_at = time.monotonic()
         self._front_at = time.monotonic()
         self._show()
-        self._focus_fields(card.card_type, card.content)
+        if card.card_type == "conjugation":
+            await self._mount_conjugation(card.content)
+        else:
+            self._focus_fields(card.card_type, card.content)
+
+    async def _mount_conjugation(self, content: dict[str, Any]) -> None:
+        rows = self.query_one("#conj", Vertical)
+        await rows.remove_children()
+        await rows.mount_all(_conjugation_rows(content))
+        rows.query(Input).first().focus()
+
+    def _conj_inputs(self) -> list[Input]:
+        return list(self.query("#conj Input").results(Input))
 
     def _show(self) -> None:
         if self._card is None:
@@ -316,7 +368,9 @@ class StudyScreen(Screen[None]):
         self.sub_title = f"{self._graded} done"
         grading = not typed and self._revealed and self._feedback is None
         asking_text = not self._revealed and not self._feedback
-        self.query_one("#fields").display = asking_text
+        conjugating = card_type == "conjugation"
+        self.query_one("#fields").display = asking_text and not conjugating
+        self.query_one("#conj").display = asking_text and conjugating
         hint = _retry_cue(self._retry, self.size.width - 2) if self._retry else self._hint
         self.query_one("#digraphs", Static).update(hint)
         self.query_one("#digraphs").display = asking_text and (typed or meaning)
@@ -333,42 +387,46 @@ class StudyScreen(Screen[None]):
         for i in range(len(_STAMM_LABELS)):
             self.query_one(f"#sf{i}", Input).value = ""
             self.query_one(f"#row{i}").display = not (single and i > 0)
-        if card_type == "conjugation":
-            label = _slot_labels(content["slot"])[1]
-        elif card_type in _CHECKED_MEANING:
+        if card_type in _CHECKED_MEANING:
             label = _field_label(content)
         else:
             label = "Answer" if single else _STAMM_LABELS[0]
         self.query_one("#lbl0", Static).update(label)
         self.query_one("#sf0", Input).focus()
 
-    def action_reveal(self) -> None:
+    async def action_reveal(self) -> None:
         self._attempt = self.query_one("#sf0", Input).value.strip()
         self._revealed = True
         self._shown_at = time.monotonic()
         if self._attempt:
             self._show()
             self.set_focus(None)
-        elif not self._grade(1, "No answer - graded Again"):
+        elif not await self._grade(1, "No answer - graded Again"):
             self._revealed = False
 
-    def action_continue(self) -> None:
-        self._next()
+    async def action_continue(self) -> None:
+        await self._next()
 
-    def action_advance(self) -> None:
-        self._next()
+    async def action_advance(self) -> None:
+        await self._next()
 
-    def on_input_submitted(self, event: Input.Submitted) -> None:
+    async def on_input_submitted(self, event: Input.Submitted) -> None:
         event.stop()
-        number = int(cast(str, event.input.id).removeprefix("sf"))
         if self._card is None:
             return
+        if self._card[1] == "conjugation":
+            inputs = self._conj_inputs()
+            at = inputs.index(event.input)
+            if at < len(inputs) - 1:
+                inputs[at + 1].focus()
+            else:
+                self._answer_conjugation()
+            return
+        number = int(cast(str, event.input.id).removeprefix("sf"))
         if self._card[1] in _CHECKED_MEANING:
             self._answer_meaning()
         elif self._card[1] not in _TYPED:
-            self.action_reveal()
-        elif self._card[1] == "conjugation":
-            self._answer_conjugation()
+            await self.action_reveal()
         elif number < len(_STAMM_LABELS) - 1:
             self.query_one(f"#sf{number + 1}", Input).focus()
         else:
@@ -410,7 +468,7 @@ class StudyScreen(Screen[None]):
         if self._card is None or self._feedback is not None:
             return
         card_id, _, content = self._card
-        given = self.query_one("#sf0", Input).value
+        given = {cast(str, i.name): i.value for i in self._conj_inputs()}
         duration_ms = int((time.monotonic() - self._front_at) * 1000)
         answered = AnswerConjugation(self._config).execute(
             card_id, given, datetime.now(UTC), self._session_id, duration_ms
@@ -423,6 +481,7 @@ class StudyScreen(Screen[None]):
         self._shown_at = time.monotonic()
         self._show()
         self.set_focus(None)
+        self.query_one("#body", VerticalScroll).scroll_home(animate=False)
 
     def _answer_stammformen(self) -> None:
         if self._card is None or self._feedback is not None:
@@ -442,12 +501,12 @@ class StudyScreen(Screen[None]):
         self._show()
         self.set_focus(None)
 
-    def action_grade(self, rating: int) -> None:
+    async def action_grade(self, rating: int) -> None:
         if self._card is None:
             return
-        self._grade(_RATING[rating])
+        await self._grade(_RATING[rating])
 
-    def _grade(self, rating: int, feedback: str | None = None) -> bool:
+    async def _grade(self, rating: int, feedback: str | None = None) -> bool:
         if self._card is None:
             return False
         duration_ms = int((time.monotonic() - self._front_at) * 1000)
@@ -464,7 +523,7 @@ class StudyScreen(Screen[None]):
             return False
         self._graded += 1
         if feedback is None:
-            self._next()
+            await self._next()
             return True
         self._feedback = [feedback]
         self._shown_at = time.monotonic()
@@ -478,19 +537,19 @@ class StudyScreen(Screen[None]):
     def _finish(self) -> None:
         self.app.switch_screen(SummaryScreen(self._config, self._session_id))
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
         button_id = event.button.id or ""
         if time.monotonic() - self._shown_at < _TAP_GUARD_S:
             return
         if button_id == "reveal":
-            self.action_reveal()
+            await self.action_reveal()
         elif button_id == "check":
             self._answer_meaning()
         elif button_id == "cont":
-            self.action_continue()
+            await self.action_continue()
         else:
-            self.action_grade(int(button_id.removeprefix("grade")))
+            await self.action_grade(int(button_id.removeprefix("grade")))
 
 
 class SummaryScreen(Screen[None]):

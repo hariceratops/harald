@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 from textual.pilot import Pilot
 from textual.widget import Widget
-from textual.widgets import Button, Input
+from textual.widgets import Button, Input, Static
 
 from harald.core.result import Result
 from harald.learning.content import CardPlan
@@ -18,7 +18,7 @@ from harald.use_cases.cards import CreateWordCards, PlanWordCards
 from harald.use_cases.lexicon import LoadHeadword
 from harald.use_cases.study import Grade, NextCard
 from tests.conftest import Workspace
-from tests.tui.helpers import assert_inside, static_lines
+from tests.tui.helpers import assert_focus_visible, assert_inside, static_lines
 from tests.tui.test_navigation import SIZES, _drive
 
 
@@ -291,94 +291,241 @@ def test_umlaut_digraphs_are_accepted_for_a_typed_form(built: Workspace) -> None
     _drive(built, (40, 30), script)
 
 
-def _seed_conjugation(ws: Workspace, lemma: str, slot: str) -> None:
+_PERSON_IDS = ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")
+_PRAESENS = ("rufe an", "rufst an", "ruft an", "rufen an", "ruft an", "rufen an")
+_PERFEKT = tuple(f"{aux} angerufen" for aux in ("habe", "hast", "hat", "haben", "habt", "haben"))
+_TWO_TENSE_SLOTS = [f"ind.{t}.{p}" for t in ("pres", "perf") for p in _PERSON_IDS]
+
+
+def _seed_conjugation(
+    ws: Workspace, lemma: str = "anrufen", tenses: tuple[str, ...] = ("ind.pres", "ind.perf")
+) -> None:
     verb = LoadHeadword(ws.config).execute(lemma, "verb").unwrap().unwrap()
-    plan = PlanWordCards(ws.config).execute(verb, 0, [], [], [slot.rsplit(".", 1)[0]]).unwrap()
-    plan = CardPlan(plan.word_hint, tuple(c for c in plan.cards if c.content["slot"] == slot), ())
+    plan = PlanWordCards(ws.config).execute(verb, 0, [], [], tenses).unwrap()
     CreateWordCards(ws.config).execute(plan, datetime(2026, 1, 1, tzinfo=UTC)).unwrap()
 
 
+def _conj_inputs(app: HaraldApp) -> list[Input]:
+    return list(app.screen.query("#conj Input").results(Input))
+
+
+async def _settle(pilot: Pilot[None]) -> None:
+    await pilot.pause()
+    await pilot.wait_for_scheduled_animations()
+    await pilot.pause()
+
+
+async def _fill_conjugation(app: HaraldApp, pilot: Pilot[None], *forms: str) -> None:
+    """One form per field, each entered with Enter, so the last one checks the card."""
+    for form in forms:
+        focused = app.screen.focused
+        assert isinstance(focused, Input)
+        focused.value = form
+        await pilot.press("enter")
+        await _settle(pilot)
+
+
+def _card_rows(app: HaraldApp) -> list[str]:
+    return [line.rstrip() for line in static_lines(app.screen, "#card")]
+
+
+def _verdict_row(rows: list[str]) -> int:
+    return next(i for i, line in enumerate(rows) if "graded" in line)
+
+
 @pytest.mark.parametrize("size", SIZES)
-def test_conjugation_card_shows_tense_and_person_and_grades_good_when_right(
+def test_a_conjugation_card_shows_a_block_per_tense_with_a_field_per_person(
     built: Workspace, size: tuple[int, int]
 ) -> None:
-    _seed_conjugation(built, "anrufen", "ind.pres.1sg")
+    _seed_conjugation(built)
 
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await pilot.press("s")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#card")
+        await _settle(pilot)
+        lines = _card_rows(app)
         assert any("Conjugation" in line for line in lines)
         assert any("anrufen  -  to call; to phone" in line for line in lines)
-        assert any("Präsens" in line for line in lines)
         assert not any("TRENNBAR" in line or "split" in line for line in lines)
         assert all(len(line) <= size[0] for line in lines)
-        assert str(app.screen.query_one("#lbl0").render()).strip() == "ich"
-        assert app.screen.query_one("#row0").display
-        assert not app.screen.query_one("#row1").display
-        assert not app.screen.query_one("#reveal", Button).display
-        assert_inside(app.screen, size)
-
-        await _type_fields(app, pilot, "rufe an")
-        assert _answers(built) == [(3, "rufe an")]
-        lines = static_lines(app.screen, "#card")
-        assert any(line.startswith("ich") and line.rstrip().endswith("ok") for line in lines)
-        assert any("RIGHT - graded Good" in line for line in lines)
-        assert not any("trennbar" in line for line in lines)
-        assert all(len(line) <= size[0] for line in lines)
+        rows = app.screen.query_one("#conj").children
+        persons = ["ich", "du", "er/sie/es", "wir", "ihr", "sie/Sie"]
+        shown = [str(r.query_one(Static).render() if r.children else r.render()) for r in rows]
+        assert shown == ["Präsens", *persons, "Perfekt", *persons]
+        assert [i.name for i in _conj_inputs(app)] == _TWO_TENSE_SLOTS
+        assert app.screen.focused is _conj_inputs(app)[0]
+        assert_focus_visible(app.screen)
         assert not app.screen.query_one("#fields").display
-        assert app.screen.query_one("#cont", Button).display
-        assert_inside(app.screen, size)
+        assert not app.screen.query_one("#reveal", Button).display
+        assert app.screen.query_one("#digraphs").display
+        assert_inside(app.screen, size, scrolls=True)
 
     _drive(built, size, script)
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_a_wrong_conjugation_answer_is_graded_again_with_the_separable_note(
+def test_enter_walks_every_field_in_view_and_checks_on_the_last(
     built: Workspace, size: tuple[int, int]
 ) -> None:
-    _seed_conjugation(built, "anrufen", "ind.pres.1sg")
+    _seed_conjugation(built)
 
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await pilot.press("s")
-        await pilot.pause()
-        await _type_fields(app, pilot, "rufe")
-        assert _answers(built) == [(1, "rufe")]
-        lines = static_lines(app.screen, "#card")
-        assert any(line.rstrip().endswith("WRONG") and "rufe" in line for line in lines)
-        assert any("-> rufe an" in line for line in lines)
-        assert any("WRONG - graded Again" in line for line in lines)
-        assert any("trennbar: the prefix an" in line for line in lines)
+        await _settle(pilot)
+        forms = [*_PRAESENS, *_PERFEKT]
+        for i, form in enumerate(forms[:-1]):
+            await _fill_conjugation(app, pilot, form)
+            assert app.screen.focused is _conj_inputs(app)[i + 1]
+            assert_focus_visible(app.screen)
+            assert _answers(built) == []
+        await _fill_conjugation(app, pilot, forms[-1])
+
+        [(rating, answer)] = _answers(built)
+        assert rating == 3
+        assert json.loads(str(answer)) == dict(zip(_TWO_TENSE_SLOTS, forms, strict=True))
+        lines = _card_rows(app)
+        assert any("RIGHT - graded Good" in line for line in lines)
+        assert not any("trennbar" in line for line in lines)
+        assert any(line.startswith("sie/Sie") and line.endswith("ok") for line in lines)
         assert all(len(line) <= size[0] for line in lines)
-        assert_inside(app.screen, size)
+        assert not app.screen.query_one("#conj").display
+        assert not app.screen.query_one("#digraphs").display
+        assert app.screen.query_one("#cont", Button).display
+        assert app.screen.query_one("#body").scroll_y == 0
+        assert_inside(app.screen, size, scrolls=True)
 
     _drive(built, size, script)
 
 
-def test_a_wrong_compound_conjugation_answer_shows_no_separable_note(built: Workspace) -> None:
-    _seed_conjugation(built, "anrufen", "ind.perf.1sg")
+@pytest.mark.parametrize("size", SIZES)
+def test_wrong_conjugation_forms_are_marked_under_a_verdict_that_comes_first(
+    built: Workspace, size: tuple[int, int]
+) -> None:
+    _seed_conjugation(built)
 
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await pilot.press("s")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#card")
-        assert any("Perfekt" in line for line in lines)
-        await _type_fields(app, pilot, "habe")
-        lines = static_lines(app.screen, "#card")
+        await _settle(pilot)
+        forms = [*_PRAESENS, *_PERFEKT]
+        forms[0], forms[1] = "rufe", ""
+        await _fill_conjugation(app, pilot, *forms)
+
+        assert [r for r, _ in _answers(built)] == [2]
+        lines = _card_rows(app)
+        at = _verdict_row(lines)
+        assert lines[at].strip() == "2 of 12 wrong - graded Hard"
+        # two wrong fields of a split tense, and still one note
+        assert sum("trennbar: the prefix an" in line for line in lines) == 1
+        assert "trennbar" in lines[at + 1]
+        assert at < lines.index("Präsens") < lines.index("Perfekt")
+        assert any(line.startswith("ich") and "rufe" in line and "WRONG" in line for line in lines)
+        assert any("(empty)  WRONG" in line for line in lines)
+        assert any("-> rufe an" in line for line in lines)
+        assert any("-> rufst an" in line for line in lines)
+        assert all(len(line) <= size[0] for line in lines)
+        body = app.screen.query_one("#body")
+        assert body.scroll_y == 0
+        assert_inside(app.screen, size, scrolls=True)
+
+    _drive(built, size, script)
+
+
+def test_wrong_compound_forms_show_again_and_no_separable_note(built: Workspace) -> None:
+    _seed_conjugation(built)
+
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await pilot.press("s")
+        await _settle(pilot)
+        await _fill_conjugation(app, pilot, *_PRAESENS, "habe", "", "", *_PERFEKT[3:])
+
+        assert [r for r, _ in _answers(built)] == [1]
+        lines = _card_rows(app)
+        assert any("3 of 12 wrong - graded Again" in line for line in lines)
         assert any("-> habe angerufen" in line for line in lines)
-        assert any("WRONG - graded Again" in line for line in lines)
         assert not any("trennbar" in line for line in lines)
 
     _drive(built, (40, 30), script)
 
 
-def test_a_conjugation_digraph_is_accepted(built: Workspace) -> None:
-    _seed_conjugation(built, "laufen", "ind.pres.2sg")
+def test_the_focused_conjugation_field_stays_in_view_when_the_terminal_gets_shorter(
+    built: Workspace,
+) -> None:
+    _seed_conjugation(built)
 
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await pilot.press("s")
-        await pilot.pause()
-        await _type_fields(app, pilot, "laeufst")
+        await _settle(pilot)
+        await _fill_conjugation(app, pilot, *_PRAESENS, _PERFEKT[0])
+        eighth = _conj_inputs(app)[7]
+        assert app.screen.focused is eighth
+
+        await pilot.resize_terminal(40, 12)
+        await _settle(pilot)
+
+        assert app.screen.focused is eighth
+        assert_focus_visible(app.screen)
+        assert app.screen.query_one("#conj").display
+        assert _conj_inputs(app)[0].value == "rufe an"
+        assert_inside(app.screen, (40, 12), scrolls=True)
+
+    _drive(built, (40, 30), script)
+
+
+def test_a_failed_conjugation_write_keeps_the_typed_fields_and_enter_retries(
+    built: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed_conjugation(built, tenses=("ind.pres",))
+
+    class Failing:
+        def __init__(self, config: object) -> None: ...
+
+        def execute(self, *args: object) -> Result[None, StorageError]:
+            return Result.err(StorageError("disk full"))
+
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await pilot.press("s")
+        await _settle(pilot)
+        with monkeypatch.context() as patched:
+            patched.setattr("harald.tui.study.AnswerConjugation", Failing)
+            await _fill_conjugation(app, pilot, *_PRAESENS)
+        assert any("disk full" in n.message for n in app._notifications)
+        assert [i.value for i in _conj_inputs(app)] == list(_PRAESENS)
+        assert app.screen.focused is _conj_inputs(app)[-1]
+        assert not app.screen.query_one("#cont", Button).display
+
+        await pilot.press("enter")
+        await _settle(pilot)
+        assert [r for r, _ in _answers(built)] == [3]
+
+    _drive(built, (40, 30), script)
+
+
+def test_the_next_conjugation_card_gets_its_own_empty_fields(built: Workspace) -> None:
+    _seed_conjugation(built, "anrufen", ("ind.pres",))
+    _seed_conjugation(built, "laufen", ("ind.pret",))
+
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await pilot.press("s")
+        await _settle(pilot)
+        await _fill_conjugation(app, pilot, *_PRAESENS)
+        await pilot.press("enter")
+        await _settle(pilot)
+
+        assert [i.name for i in _conj_inputs(app)] == [f"ind.pret.{p}" for p in _PERSON_IDS]
+        assert [i.value for i in _conj_inputs(app)] == [""] * 6
+        assert app.screen.focused is _conj_inputs(app)[0]
+        assert_focus_visible(app.screen)
+        assert not app.screen.query_one("#cont", Button).display
+
+    _drive(built, (40, 12), script)
+
+
+def test_a_conjugation_digraph_is_accepted(built: Workspace) -> None:
+    _seed_conjugation(built, "laufen", ("ind.pres",))
+
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await pilot.press("s")
+        await _settle(pilot)
+        await _type_fields(app, pilot, "laufe", "laeufst", "laeuft", "laufen", "lauft", "laufen")
         assert [r for r, _ in _answers(built)] == [3]
 
     _drive(built, (40, 30), script)
@@ -601,16 +748,16 @@ def test_typed_cards_hint_at_the_digraphs_until_they_are_checked(
     built: Workspace, size: tuple[int, int]
 ) -> None:
     _seed_verb(built)
-    _seed_conjugation(built, "anrufen", "ind.pres.1sg")
+    _seed_conjugation(built, tenses=("ind.pres",))
 
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await pilot.press("s")
         await pilot.pause()
-        for answers in (("ruft an", "rief an", "hat angerufen"), ("rufe an",)):
+        for answers in (("ruft an", "rief an", "hat angerufen"), _PRAESENS):
             hint = static_lines(app.screen, "#digraphs")
             assert any("ae/oe/ue/ss are accepted for ä/ö/ü/ß" in line for line in hint)
             assert all(len(line) <= size[0] for line in hint)
-            assert_inside(app.screen, size)
+            assert_inside(app.screen, size, scrolls=answers is _PRAESENS)
             await _type_fields(app, pilot, *answers)
             assert not app.screen.query_one("#digraphs").display
             await pilot.press("enter")

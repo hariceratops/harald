@@ -1,10 +1,11 @@
+import json
 import sqlite3
 from dataclasses import replace
 
 import pytest
 from textual.pilot import Pilot
 from textual.widget import Widget
-from textual.widgets import Input, SelectionList, Static
+from textual.widgets import Button, Input, SelectionList, Static
 from textual.widgets._footer import FooterKey
 
 from harald.tui.addword import AddWordScreen, NoteScreen, PickEntryScreen
@@ -190,67 +191,71 @@ def test_escape_cancels_without_writing(built: Workspace) -> None:
     _drive(built, (40, 30), script)
 
 
-def _conjugation_slots(ws: Workspace) -> list[str]:
+def _conjugation_cards(ws: Workspace) -> list[list[str]]:
+    """The slots of each conjugation card."""
     with sqlite3.connect(ws.config.learning_db) as db:
         rows = db.execute(
-            "SELECT content ->> '$.slot' FROM card WHERE card_type = 'conjugation' ORDER BY id"
+            "SELECT content FROM card WHERE card_type = 'conjugation' ORDER BY id"
         ).fetchall()
-    return [slot for (slot,) in rows]
+    return [list(json.loads(content)["slots"]) for (content,) in rows]
+
+
+def _slots(stem: str) -> list[str]:
+    return [f"{stem}.{p}" for p in ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")]
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_a_verb_gets_a_tense_step_and_conjugation_cards(
+def test_a_verb_gets_a_tense_step_and_one_conjugation_card(
     built: Workspace, size: tuple[int, int]
 ) -> None:
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await _open_entry(app, pilot, "anrufen")
         await pilot.press("a", "n")
         await pilot.pause()
-        assert "Step 2 of 3: Conjugation tenses" in " ".join(static_lines(app.screen, "#step"))
+        # static_lines cuts this title short where the screen wraps it
+        step = str(app.screen.query_one("#step", Static).content)
+        assert "Step 2 of 3: Conjugation tenses (all in one card)" in step
         picker = app.screen.query_one(SelectionList)
         assert picker.option_count == 14
         assert not picker.selected
         assert_inside(app.screen, size)
-        await pilot.press("space", "n")
+        # Präsens and Perfekt
+        await pilot.press("space", "down", "down", "space", "n")
         await pilot.pause()
         lines = static_lines(app.screen, "#summary")
-        assert any("6 x Conjugation" in line for line in lines)
+        assert any("1 x Conjugation" in line for line in lines)
+        assert not any("Already have" in line for line in lines)
+        assert str(app.screen.query_one("#next", Button).label) == "Create 1 cards"
         assert all(len(line) <= size[0] for line in lines)
         assert_inside(app.screen, size)
         assert _cards(built) == []
 
         await pilot.press("c")
         await pilot.pause()
-        assert _conjugation_slots(built) == [
-            f"ind.pres.{p}" for p in ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")
-        ]
+        assert _conjugation_cards(built) == [[*_slots("ind.pres"), *_slots("ind.perf")]]
 
     _drive(built, size, script)
 
 
-def test_tenses_that_already_have_cards_are_marked_and_need_no_sense(built: Workspace) -> None:
+def test_the_tenses_of_the_conjugation_card_are_marked_and_it_is_not_added_twice(
+    built: Workspace,
+) -> None:
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await _open_entry(app, pilot, "anrufen")
-        await pilot.press("a", "n", "space", "n", "c")
+        await pilot.press("a", "n", "space", "down", "down", "space", "n", "c")
         await pilot.pause()
         await pilot.press("a", "n")
         await pilot.pause()
-        picker = app.screen.query_one(SelectionList)
-        assert "(has cards)" in str(picker.get_option_at_index(0).prompt)
-        assert all(
-            "(has cards)" not in str(picker.get_option_at_index(i).prompt) for i in range(1, 14)
-        )
-        await pilot.press("space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("nothing new" in line for line in lines)
-        assert any("Already have: 6" in line for line in lines)
-        await pilot.press("b", "down", "space", "n")
-        await pilot.pause()
-        assert any("6 x Conjugation" in line for line in static_lines(app.screen, "#summary"))
-        await pilot.press("c")
-        await pilot.pause()
-        assert len(_conjugation_slots(built)) == 12
+        assert [i for i, p in enumerate(_prompts(app)) if "(has cards)" in p] == [0, 2]
+        assert not app.screen.query_one(SelectionList).selected
+        # a held tense, then one the card lacks: neither makes a second card
+        for keys in (("space", "n"), ("b", "space", "down", "space", "n")):
+            await pilot.press(*keys)
+            await pilot.pause()
+            lines = static_lines(app.screen, "#summary")
+            assert any("nothing new" in line for line in lines)
+            assert any("Already have: 1" in line for line in lines)
+        assert len(_conjugation_cards(built)) == 1
         assert [t for t, _ in _cards(built)].count("meaning_de_en") == 0
 
     _drive(built, (40, 30), script)

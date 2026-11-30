@@ -1,8 +1,10 @@
+from collections.abc import Mapping
 from datetime import datetime
 
 from harald.config import Config
 from harald.core.option import Option
 from harald.core.result import Result
+from harald.learning.answers import ConjugationCheck as ConjugationCheck
 from harald.learning.answers import FieldCheck as FieldCheck
 from harald.learning.answers import MeaningCheck as MeaningCheck
 from harald.learning.answers import MeaningGraded as MeaningGraded
@@ -99,11 +101,11 @@ class AnswerConjugation:
     def execute(
         self,
         card_id: int,
-        given: str,
+        given: Mapping[str, str],
         now: datetime,
         session_id: str,
         duration_ms: int | None = None,
-    ) -> Result[FieldCheck, LearningDbError]:
+    ) -> Result[ConjugationCheck, LearningDbError]:
         return transact(
             self._config.learning_db,
             lambda ctx: answer_conjugation(

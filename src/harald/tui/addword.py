@@ -180,19 +180,14 @@ class AddWordScreen(Screen[None]):
                     return False
                 if not planned.unwrap().cards:
                     self._de_have.add((e, i))
-        if "tense" in self._steps and entry is not None:
+        if "tense" in self._steps:
             planned = PlanWordCards(self._config).execute(
-                self._headword, self._entry_index, [], [], [stem for stem, _ in TENSES]
+                self._headword, self._entry_index, [], [], []
             )
             if planned.is_err:
                 self.notify(str(planned.unwrap_err()), severity="error")
                 return False
-            fresh = {c.content["slot"].rsplit(".", 1)[0] for c in planned.unwrap().cards}
-            self._tense_have = {
-                stem
-                for stem, _ in TENSES
-                if stem not in fresh and any(s.startswith(f"{stem}.") for s in entry.conjugation)
-            }
+            self._tense_have = set(planned.unwrap().held_tenses)
         return True
 
     @property
@@ -223,7 +218,7 @@ class AddWordScreen(Screen[None]):
         titles = {
             "en": "English senses (each gives a de->en and an en->de card)",
             "de": "German definitions (each gives a de->de card)",
-            "tense": "Conjugation tenses (6 cards each)",
+            "tense": "Conjugation tenses (all in one card)",
             "confirm": "Confirm",
         }
         hint = "" if step == "confirm" else "\nspace ticks a row, n goes on"
@@ -293,13 +288,12 @@ class AddWordScreen(Screen[None]):
         plan = planned.unwrap()
         by_type = Counter(c.card_type for c in plan.cards)
         entry = self._headword.entries[self._entry_index] if self._entry_index is not None else None
-        requested_forms = sum(
-            1
+        asks_conjugation = entry is not None and any(
+            entry.conjugation.get(f"{stem}.{suffix}")
             for stem in self._tense_picked
             for suffix, _ in PERSONS
-            if entry and entry.conjugation.get(f"{stem}.{suffix}")
         )
-        picked = 2 * len(self._en_picked) + len(self._de_picked) + requested_forms
+        picked = 2 * len(self._en_picked) + len(self._de_picked) + asks_conjugation
         lines = ["Cards to create"]
         lines += [f"  {n} x {_CARD_NAMES[t]}" for t, n in by_type.items()]
         if not plan.cards:
