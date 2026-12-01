@@ -248,14 +248,12 @@ def test_the_tenses_of_the_conjugation_card_are_marked_and_it_is_not_added_twice
         await pilot.pause()
         assert [i for i, p in enumerate(_prompts(app)) if "(has cards)" in p] == [0, 2]
         assert not app.screen.query_one(SelectionList).selected
-        # a held tense makes no second card
         await pilot.press("space", "n")
         await pilot.pause()
         lines = static_lines(app.screen, "#summary")
         assert any("nothing new" in line for line in lines)
         assert any("Already have: 1" in line for line in lines)
         assert len(_conjugation_cards(built)) == 1
-        # a tense the card lacks replaces it with one holding all three
         await pilot.press("b", "space", "down", "space", "n")
         await pilot.pause()
         lines = static_lines(app.screen, "#summary")
