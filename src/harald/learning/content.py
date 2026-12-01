@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -75,7 +75,7 @@ def _conjugation_card(
     entry: Entry | None,
     en_senses: Sequence[int],
     de_senses: Sequence[tuple[int, int]],
-    tenses: Sequence[str],
+    tenses: Collection[str],
 ) -> tuple[list[NewCard], list[Refusal]]:
     forms = entry.conjugation if entry else {}
     if entry is not None and en_senses:
@@ -122,11 +122,13 @@ def plan_word_cards(
     tenses: Sequence[str] = (),
     en_notes: Mapping[int, str] | None = None,
     de_notes: Mapping[tuple[int, int], str] | None = None,
+    held_tenses: Collection[str] = (),
 ) -> CardPlan:
     """Picks are positions: `en_senses` into the chosen entry's senses, `de_senses` as
     (German entry, sense) into `headword.german`. `tenses` are stems from `TENSES`; their
     conjugation card does not depend on the senses picked. Notes are keyed like the picks and
-    only reach senses that are being planned; an empty note is no note."""
+    only reach senses that are being planned; an empty note is no note. `held_tenses` are those of
+    the verb's live conjugation card: ticking more tenses plans a card that covers both."""
     en_notes = en_notes or {}
     de_notes = de_notes or {}
     entry = headword.entries[entry_index] if entry_index is not None else None
@@ -203,7 +205,9 @@ def plan_word_cards(
                 )
             )
     if headword.pos == "verb" and tenses:
-        extra, extra_refusals = _conjugation_card(headword, entry, en_senses, de_senses, tenses)
+        extra, extra_refusals = _conjugation_card(
+            headword, entry, en_senses, de_senses, {*tenses, *held_tenses}
+        )
         cards.extend(extra)
         refusals.extend(extra_refusals)
     return CardPlan(hint, tuple(cards), tuple(refusals))

@@ -31,7 +31,14 @@ class PlanWordCards:
             if held.is_err:
                 return Result.err(held.unwrap_err())
             plan = plan_word_cards(
-                headword, entry_index, en_senses, de_senses, tenses, en_notes, de_notes
+                headword,
+                entry_index,
+                en_senses,
+                de_senses,
+                tenses,
+                en_notes,
+                de_notes,
+                held.unwrap(),
             )
             return drop_live_duplicates(ctx, plan.word_hint, plan.cards).map(
                 lambda cards: replace(plan, cards=cards, held_tenses=held.unwrap())

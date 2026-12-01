@@ -192,10 +192,10 @@ def test_escape_cancels_without_writing(built: Workspace) -> None:
 
 
 def _conjugation_cards(ws: Workspace) -> list[list[str]]:
-    """The slots of each conjugation card."""
+    """The slots of each live conjugation card."""
     with sqlite3.connect(ws.config.learning_db) as db:
         rows = db.execute(
-            "SELECT content FROM card WHERE card_type = 'conjugation' ORDER BY id"
+            "SELECT content FROM card WHERE card_type = 'conjugation' AND deleted_at IS NULL ORDER BY id"
         ).fetchall()
     return [list(json.loads(content)["slots"]) for (content,) in rows]
 
@@ -248,14 +248,23 @@ def test_the_tenses_of_the_conjugation_card_are_marked_and_it_is_not_added_twice
         await pilot.pause()
         assert [i for i, p in enumerate(_prompts(app)) if "(has cards)" in p] == [0, 2]
         assert not app.screen.query_one(SelectionList).selected
-        # a held tense, then one the card lacks: neither makes a second card
-        for keys in (("space", "n"), ("b", "space", "down", "space", "n")):
-            await pilot.press(*keys)
-            await pilot.pause()
-            lines = static_lines(app.screen, "#summary")
-            assert any("nothing new" in line for line in lines)
-            assert any("Already have: 1" in line for line in lines)
+        # a held tense makes no second card
+        await pilot.press("space", "n")
+        await pilot.pause()
+        lines = static_lines(app.screen, "#summary")
+        assert any("nothing new" in line for line in lines)
+        assert any("Already have: 1" in line for line in lines)
         assert len(_conjugation_cards(built)) == 1
+        # a tense the card lacks replaces it with one holding all three
+        await pilot.press("b", "space", "down", "space", "n")
+        await pilot.pause()
+        lines = static_lines(app.screen, "#summary")
+        assert any("1 x Conjugation" in line for line in lines)
+        await pilot.press("c")
+        await pilot.pause()
+        assert _conjugation_cards(built) == [
+            [*_slots("ind.pres"), *_slots("ind.pret"), *_slots("ind.perf")]
+        ]
         assert [t for t, _ in _cards(built)].count("meaning_de_en") == 0
 
     _drive(built, (40, 30), script)
