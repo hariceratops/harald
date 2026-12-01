@@ -36,6 +36,14 @@ Open an entry (`l`, search, pick a result), then press `a`.
   with no forms. The confirm step names them. If no ticked tense has a form,
   the card is refused.
 
+### Adding a tense later
+
+Adding the same verb again marks the tenses its conjugation card holds
+`(has cards)`. Tick another tense, say Präteritum on `anrufen`, which holds
+Präsens and Perfekt, and Harald replaces the card with one holding all three.
+The new card starts as new. The old card leaves study, and its review history is
+kept. A tense can't be taken off a card this way.
+
 ## Notes
 
 - `h` on a sense opens a one-line note, up to 36 characters:
