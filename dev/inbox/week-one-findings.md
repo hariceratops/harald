@@ -14,16 +14,21 @@ This is a brief, not a spec. Each row below becomes its own `product-owner` inte
 6. Daily reminder for practice.
 7. Importantly, all conjugation going forward in a single card, since there is a card explosion now.
 
+Raised later, 2026-11-30:
+
+8. "If a verb is both transitive and reflexive then when user is creating card then it is possible to choose reflexive for German and transitive for English or vice versa." Never discussed before: reflexive verbs came up only for checking typed answers.
+
 ## Triage
 
 | Order | Spec | Findings | State |
 |---|---|---|---|
 | 1 | Single conjugation card | 7 | Interviewed. PRD in `dev/inbox/spec-revision-single-conjugation-card.md`. Add-a-tense decided: a new all-tense card replaces the old one, history kept. Not frozen. |
-| 2 | Leaner lookup output | 2, 3 | Not interviewed. Might fit `change` if it stays a few rendering tweaks. |
-| 3 | Deck creation page | 1 | Not interviewed. Overlaps `harald-data-and-modes.md`, which treats decks as import/export. |
-| 4 | Learning statistics | 4 | Not interviewed. Review history already holds the data. |
-| 5 | Practice reminder | 6 | Not interviewed. Likely phone-only. |
-| 6 | Pronunciation audio | 5 | Not interviewed. Costs data size. |
+| 2 | Consistent reflexive and transitive picks | 8 | Not interviewed. Affects which cards get created, so it follows the conjugation work. |
+| 3 | Leaner lookup output | 2, 3 | Not interviewed. Might fit `change` if it stays a few rendering tweaks. |
+| 4 | Deck creation page | 1 | Not interviewed. Overlaps `harald-data-and-modes.md`, which treats decks as import/export. |
+| 5 | Learning statistics | 4 | Not interviewed. Review history already holds the data. |
+| 6 | Practice reminder | 6 | Not interviewed. Likely phone-only. |
+| 7 | Pronunciation audio | 5 | Not interviewed. Costs data size. |
 
 ## Open before each interview
 
@@ -32,6 +37,7 @@ This is a brief, not a spec. Each row below becomes its own `product-owner` inte
 - **4 (statistics):** which numbers (reviews per day, retention, misses per word or card type) and where they show. A graph at 40 columns means text bars or sparklines, not a real chart.
 - **5 (reminder):** how a reminder reaches the phone. On Termux that likely means Termux:API notifications plus a scheduler.
 - **6 (audio):** the source: an offline text-to-speech engine on the phone, or recordings. Data size is the cost; playback is the easy part. Listening practice comes later.
+- **8 (reflexive and transitive):** the two pickers are separate by spec, because the editions number senses differently, so only sense labels can connect them. Check how reliably both editions label usage. Options put to the user, none chosen: show each card's usage; warn at Confirm when the picks differ; choose the usage before the senses. Related: the conjugation card accepts the reflexive pronoun if any sense of the English entry is reflexive, whichever senses were picked.
 
 ## Constraints
 
