@@ -63,5 +63,54 @@ Escape
 Sleep 3s
 Enter
 Sleep 1500ms
+
+Type "l"
+Sleep 1s
+Type "laufen"
+Sleep 800ms
+Enter
+Sleep 2s
+Enter
+Sleep 2s
+
+Type "a"
+Sleep 1500ms
+Type "n"
+Sleep 1500ms
+Space
+Down
+Down
+Space
+Sleep 1500ms
+Type "n"
+Sleep 2s
+Type "c"
+Sleep 2500ms
+Escape
+Sleep 1s
+Escape
+Sleep 1s
+Escape
+Sleep 1500ms
+
+Type "s"
+Sleep 2s
+Type@40ms "laufe" Enter
+Type@40ms "laeufst" Enter
+Type@40ms "laeuft" Enter
+Type@40ms "laufen" Enter
+Type@40ms "lauft" Enter
+Type@40ms "laufen" Enter
+Type@40ms "bin gelaufen" Enter
+Type@40ms "bist gelaufen" Enter
+Type@40ms "ist gelaufen" Enter
+Type@40ms "sind gelaufen" Enter
+Type@40ms "seid gelauft" Enter
+Type@40ms "sind gelaufen" Enter
+Sleep 4s
+Escape
+Sleep 3s
+Enter
+Sleep 1500ms
 Type "q"
 Sleep 1s
