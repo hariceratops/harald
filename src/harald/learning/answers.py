@@ -1,12 +1,12 @@
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from fsrs import Rating
 
 from harald.lexicon.fuzzy import osa_within
-from harald.lexicon.model import PERSONS, KnownWord
+from harald.lexicon.model import PERSONS, TENSES, KnownWord
 from harald.text import answer_matches, normalise_answer
 
 ARTICLES = {"m": "der", "f": "die", "n": "das"}
@@ -55,17 +55,37 @@ REFLEXIVE_PRONOUN = {
 }  # fmt: skip
 
 
-def check_conjugation(content: dict[str, Any], given: str) -> FieldCheck:
-    person = content["slot"].rsplit(".", 1)[1]
-    forms = content["forms"]
+@dataclass(frozen=True)
+class ConjugationCheck:
+    rating: Rating
+    fields: Mapping[str, FieldCheck]  # by slot, in the order of TENSES x PERSONS
+
+
+def _check_slot(slot: str, forms: list[str], given: str, reflexive: bool) -> FieldCheck:
+    person = slot.rsplit(".", 1)[1]
     accepted = list(forms)
-    if content.get("reflexive"):
+    if reflexive:
         # The stored forms carry no pronoun; it sits after the finite verb (`habe mich gefreut`).
         for form in forms:
             first, _, rest = form.partition(" ")
             accepted.append(f"{first} {REFLEXIVE_PRONOUN[person]} {rest}".strip())
     correct = any(answer_matches(given, f) for f in accepted)
     return FieldCheck(dict(PERSONS)[person], given, correct, "/".join(forms))
+
+
+def check_conjugation(content: dict[str, Any], given: Mapping[str, str]) -> ConjugationCheck:
+    """`given` has what was typed for every slot on the card, empty where nothing was."""
+    slots = content["slots"]
+    reflexive = content.get("reflexive", False)
+    fields = {
+        slot: _check_slot(slot, slots[slot], given[slot], reflexive)
+        for stem, _ in TENSES
+        for suffix, _ in PERSONS
+        if (slot := f"{stem}.{suffix}") in slots
+    }
+    wrong = sum(not f.correct for f in fields.values())
+    rating = Rating.Good if wrong == 0 else Rating.Hard if wrong <= 2 else Rating.Again
+    return ConjugationCheck(rating, fields)
 
 
 @dataclass(frozen=True)

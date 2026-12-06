@@ -99,9 +99,14 @@ Screen.-short #buttons Button {
     border: none;
 }
 
-#fields {
+#fields,
+#conj {
     height: auto;
     width: 100%;
+}
+
+.tense {
+    text-style: bold;
 }
 
 .field {

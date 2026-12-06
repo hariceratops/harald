@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -14,7 +14,7 @@ from harald.infrastructure.crud import crud_create, crud_update
 from harald.infrastructure.infra_errors import InfrastructureError
 from harald.infrastructure.transaction_context import DbTransactionContext
 from harald.learning.answers import (
-    FieldCheck,
+    ConjugationCheck,
     Known,
     MeaningCheck,
     MeaningGraded,
@@ -168,16 +168,17 @@ def answer_stammformen(
 def answer_conjugation(
     ctx: DbTransactionContext,
     card_id: int,
-    given: str,
+    given: Mapping[str, str],
     now: datetime,
     session_id: str,
     duration_ms: int | None,
     scheduler_for: Callable[[str], Scheduler],
-) -> Result[FieldCheck, LearningDbError]:
-    def check(card: Card) -> tuple[FieldCheck, Option[Rating], str]:
+) -> Result[ConjugationCheck, LearningDbError]:
+    def check(card: Card) -> tuple[ConjugationCheck, Option[Rating], str]:
         checked = check_conjugation(card.content, given)
-        rating = Rating.Good if checked.correct else Rating.Again
-        return checked, Option.some(rating), given
+        # by slot, so each field's verdict can be recomputed from the card without its order
+        answer = json.dumps(dict(given), ensure_ascii=False)
+        return checked, Option.some(checked.rating), answer
 
     return _answer_checked(ctx, card_id, now, session_id, duration_ms, scheduler_for, check)
 

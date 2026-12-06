@@ -1,9 +1,16 @@
 import subprocess
 import sys
+from datetime import UTC, datetime
 
 import pytest
+from fsrs import Rating
 
+from harald.use_cases.cards import CreateWordCards, PlanWordCards
+from harald.use_cases.lexicon import LoadHeadword
+from harald.use_cases.study import AnswerConjugation, NextCard, SessionSummary
 from tests.conftest import Workspace
+
+NOW = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
 
 
 def _lookup(ws: Workspace, *args: str, columns: int = 80) -> subprocess.CompletedProcess[str]:
@@ -68,3 +75,23 @@ def test_unmapped_tag_sets_are_recorded_in_the_lexicon(built: Workspace) -> None
 
     assert ("verb", "dual indicative present", 1, "laufen") in rows
     assert ("verb", "error-unknown-tag indicative present", 1, "laufen") in rows
+
+
+def test_one_conjugation_card_is_added_studied_and_graded_as_one(built: Workspace) -> None:
+    verb = LoadHeadword(built.config).execute("anrufen", "verb").unwrap().unwrap()
+    plan = PlanWordCards(built.config).execute(verb, 0, [], [], ["ind.pres", "ind.perf"])
+    CreateWordCards(built.config).execute(plan.unwrap(), NOW).unwrap()
+    card = NextCard(built.config).execute(NOW).unwrap().unwrap()
+    assert card.card_type == "conjugation"
+    given = {slot: forms[0] for slot, forms in card.content["slots"].items()}
+    assert len(given) == 12
+
+    check = AnswerConjugation(built.config, enable_fuzzing=False).execute(card.id, given, NOW, "s1")
+
+    assert check.unwrap().rating == Rating.Good
+    summary = SessionSummary(built.config).execute("s1").unwrap()
+    assert (summary.reviewed, summary.correct) == (1, 1)
+    assert PlanWordCards(built.config).execute(verb, 0, [], [], []).unwrap().held_tenses == (
+        "ind.pres",
+        "ind.perf",
+    )

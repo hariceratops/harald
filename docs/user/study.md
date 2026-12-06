@@ -16,8 +16,8 @@ Open an entry (`l`, search, pick a result), then press `a`.
 - Pick English senses: each gives a **German → English** and an
   **English → German** card.
 - Pick German definitions: each gives a **German → German** card.
-- Verbs also get a **Stammformen** card and offer tenses (none ticked): each
-  ticked tense gives six **conjugation** cards, one per person.
+- Verbs also get a **Stammformen** card and offer tenses (none ticked). All
+  ticked tenses go into one **conjugation** card for the verb.
 - Nouns get no article card. The article is part of the answer.
 
 <!-- docs: keys add-word -->
@@ -30,8 +30,19 @@ Open an entry (`l`, search, pick a result), then press `a`.
 | `esc` | cancel |
 
 - Rows that already have cards are marked `(has cards)`.
-- A verb whose data lacks a form is refused that card, and the confirm step
-  names the missing forms.
+- A verb whose data lacks a principal part is refused the Stammformen card,
+  and the confirm step names the missing forms.
+- On the conjugation card, a person with no form is left out, and so is a tense
+  with no forms. The confirm step names them. If no ticked tense has a form,
+  the card is refused.
+
+### Adding a tense later
+
+Adding the same verb again marks the tenses its conjugation card holds
+`(has cards)`. Tick another tense, say Präteritum on `anrufen`, which holds
+Präsens and Perfekt, and Harald replaces the card with one holding all three.
+The new card starts as new. The old card leaves study, and its review history is
+kept. A tense can't be taken off a card this way.
 
 ## Notes
 
@@ -55,7 +66,7 @@ summary ends the session.
 | English → German, German → German | type the word, `enter` | Again, Hard or Good, by Harald |
 | German → English | type a guess, `enter`, then grade | `1` Again, `2` Good |
 | Stammformen | type three forms | Again or Good, by Harald |
-| Conjugation | type one form | Again or Good, by Harald |
+| Conjugation | type every person of each tense, `enter` between fields | Again, Hard or Good, by Harald |
 
 <!-- docs: keys study -->
 | Key | Does |
@@ -79,6 +90,9 @@ summary ends the session.
 - Conjugation cards: no subject pronoun. Type `rufe an`, not `ich rufe an`. On a
   reflexive verb the reflexive pronoun is accepted after the first word:
   `freue` and `freue mich` both count.
+- A conjugation card shows each of its tenses as a block with a field per
+  person. `enter` moves to the next field and checks the card on the last one.
+  The page scrolls to keep the field you are in on screen.
 - Stammformen cards: 3rd person singular, Präteritum, Perfekt, such as
   `ruft an`, `rief an`, `hat angerufen`. Move between fields with `enter`.
 
@@ -99,6 +113,9 @@ summary ends the session.
 - Slips: one wrong, missing, extra or swapped letter in words of 5 to 9
   letters, two in longer words, none in words of up to 4 letters.
 - The retry shows a hint and clears the field: `Another noun. Try: H _ _ _`.
+- A conjugation card is graded by how many of its forms are wrong, an empty
+  field counting as wrong: none is Good, 1 or 2 is Hard, 3 or more is Again.
+  Each wrong form is marked, with the expected one under it.
 - A noun with no stored gender refuses a typed article: the card says so and
   you type again, ungraded.
 - Checking needs `lexicon.db`. If it has gone, study returns to Home with a

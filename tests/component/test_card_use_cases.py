@@ -1,13 +1,15 @@
+import json
 import sqlite3
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fsrs import Rating
 
 from harald.core.option import Option
 from harald.core.result import Result
 from harald.learning.answers import ARTICLES
-from harald.learning.content import CardPlan
+from harald.learning.content import CardPlan, plan_word_cards
 from harald.learning.errors import LearningDbError
 from harald.learning.study import SummaryCounts
 from harald.lexicon.errors import LexiconError
@@ -229,38 +231,49 @@ def test_a_verb_with_no_principal_parts_names_every_form(built: Workspace) -> No
     ]
 
 
-def _conjugation(plan: CardPlan) -> dict[str, dict[str, object]]:
-    return {c.content["slot"]: c.content for c in plan.cards if c.card_type == "conjugation"}
+def _conjugation(plan: CardPlan) -> dict[str, Any]:
+    cards = [c for c in plan.cards if c.card_type == "conjugation"]
+    assert len(cards) <= 1
+    return cards[0].content if cards else {}
 
 
-def test_each_chosen_tense_gives_a_card_per_person(built: Workspace) -> None:
+def _slots(*stems: str) -> list[str]:
+    return [f"{stem}.{p}" for stem in stems for p in ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")]
+
+
+def test_the_chosen_tenses_give_one_card_with_a_field_per_person(built: Workspace) -> None:
     anrufen = _headword(built, "anrufen", "verb")
 
-    plan = PlanWordCards(built.config).execute(anrufen, 0, [0], [], ["ind.pres"]).unwrap()
+    plan = (
+        PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.perf", "ind.pres"]).unwrap()
+    )
 
-    cards = _conjugation(plan)
-    assert list(cards) == [f"ind.pres.{p}" for p in ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")]
-    assert cards["ind.pres.1sg"] == {
+    assert [c.card_type for c in plan.cards] == ["conjugation"]
+    content = _conjugation(plan)
+    assert {k: v for k, v in content.items() if k != "slots"} == {
         "infinitive": "anrufen",
         "hint": "to call; to phone",
         "separable_prefix": "an",
-        "slot": "ind.pres.1sg",
-        "forms": ["rufe an"],
     }
+    # the tense list's order, not the order the rows were ticked
+    assert list(content["slots"]) == _slots("ind.pres", "ind.perf")
+    assert content["slots"]["ind.pres.1sg"] == ["rufe an"]
+    assert content["slots"]["ind.perf.1sg"] == ["habe angerufen"]
     assert plan.refusals == ()
+    assert len(CreateWordCards(built.config).execute(plan, NOW).unwrap()) == 1
 
 
-def test_conjugation_cards_do_not_need_a_sense(built: Workspace) -> None:
+def test_a_conjugation_card_does_not_need_a_sense(built: Workspace) -> None:
     anrufen = _headword(built, "anrufen", "verb")
 
     plan = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.pret"]).unwrap()
 
-    assert [c.card_type for c in plan.cards] == ["conjugation"] * 6
+    assert [c.card_type for c in plan.cards] == ["conjugation"]
     assert plan.cards[0].content["hint"] == "to call; to phone"
     assert plan.refusals == ()
 
 
-def test_a_verb_with_a_reflexive_sense_marks_its_conjugation_cards_reflexive(
+def test_a_verb_with_a_reflexive_sense_marks_its_conjugation_card_reflexive(
     built: Workspace,
 ) -> None:
     anrufen = _headword(built, "anrufen", "verb")
@@ -271,27 +284,33 @@ def test_a_verb_with_a_reflexive_sense_marks_its_conjugation_cards_reflexive(
     plain = PlanWordCards(built.config).execute(anrufen, 0, [0], [], ["ind.pres"]).unwrap()
     plan = PlanWordCards(built.config).execute(sich_anrufen, 0, [0], [], ["ind.pres"]).unwrap()
 
-    assert all("reflexive" not in c for c in _conjugation(plain).values())
-    assert all(c["reflexive"] is True for c in _conjugation(plan).values())
+    assert "reflexive" not in _conjugation(plain)
+    assert _conjugation(plan)["reflexive"] is True
 
 
-def test_a_third_person_only_verb_gets_those_cards_and_names_the_rest(
+def test_a_third_person_only_verb_gets_a_card_of_those_fields_and_names_the_rest(
     built: Workspace,
 ) -> None:
     anrufen = _headword(built, "anrufen", "verb")
-    forms = {s: f for s, f in anrufen.entries[0].conjugation.items() if s.endswith(".3sg")}
+    forms = {
+        s: f
+        for s, f in anrufen.entries[0].conjugation.items()
+        if s.endswith((".3sg", ".3pl")) and s.startswith("ind.pres")
+    }
     nieseln = replace(anrufen, entries=(replace(anrufen.entries[0], conjugation=forms),))
 
-    plan = PlanWordCards(built.config).execute(nieseln, 0, [0], [], ["ind.pres"]).unwrap()
+    plan = (
+        PlanWordCards(built.config).execute(nieseln, 0, [0], [], ["ind.pres", "ind.pret"]).unwrap()
+    )
 
-    assert list(_conjugation(plan)) == ["ind.pres.3sg"]
+    assert list(_conjugation(plan)["slots"]) == ["ind.pres.3sg", "ind.pres.3pl"]
     assert [(r.card_type, r.missing) for r in plan.refusals] == [
-        ("conjugation", ("Präsens (ich, du, wir, ihr, sie/Sie)",))
+        ("conjugation", ("Präsens (ich, du, wir, ihr)", "Präteritum (all persons)"))
     ]
     assert len(CreateWordCards(built.config).execute(plan, NOW).unwrap()) == 4
 
 
-def test_a_verb_without_a_table_refuses_every_chosen_tense_as_all_persons(
+def test_a_verb_without_a_table_refuses_the_card_and_names_every_chosen_tense(
     built: Workspace,
 ) -> None:
     anrufen = _headword(built, "anrufen", "verb")
@@ -321,10 +340,10 @@ def test_a_two_auxiliary_perfekt_slot_keeps_both_forms(built: Workspace) -> None
 
     plan = PlanWordCards(built.config).execute(fahren, 0, [0], [], ["ind.perf"]).unwrap()
 
-    assert _conjugation(plan)["ind.perf.1sg"]["forms"] == ["habe gefahren", "bin gefahren"]
+    assert _conjugation(plan)["slots"]["ind.perf.1sg"] == ["habe gefahren", "bin gefahren"]
 
 
-def test_a_conjugation_card_is_not_added_twice_whatever_its_forms_or_hint(
+def test_a_conjugation_card_for_the_same_tenses_is_not_added_whatever_its_forms_or_hint(
     built: Workspace,
 ) -> None:
     anrufen = _headword(built, "anrufen", "verb")
@@ -342,29 +361,156 @@ def test_a_conjugation_card_is_not_added_twice_whatever_its_forms_or_hint(
         ),
     )
 
-    again = PlanWordCards(built.config).execute(changed, 0, [0], [], ["ind.pres", "ind.pret"])
+    for tenses in (["ind.pres"], []):
+        again = PlanWordCards(built.config).execute(changed, 0, [], [], tenses).unwrap()
+        assert again.cards == ()
 
-    slots = list(_conjugation(again.unwrap()))
-    assert slots == [f"ind.pret.{p}" for p in ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")]
 
-
-def test_answering_a_conjugation_card_grades_it_by_the_check(built: Workspace) -> None:
+def test_the_plan_holds_the_tenses_of_the_live_conjugation_card(built: Workspace) -> None:
     anrufen = _headword(built, "anrufen", "verb")
-    plan = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.pres"]).unwrap()
-    CreateWordCards(built.config).execute(plan, NOW).unwrap()
-    rows = _rows(built, "SELECT json_extract(content, '$.slot'), id FROM card")
-    ids = {str(slot): int(str(i)) for slot, i in rows}
+    before = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.perf", "ind.pres"])
+    assert before.unwrap().held_tenses == ()
+    CreateWordCards(built.config).execute(before.unwrap(), NOW).unwrap()
+
+    held = PlanWordCards(built.config).execute(anrufen, 0, [], [], []).unwrap()
+    other = PlanWordCards(built.config).execute(_headword(built, "laufen", "verb"), 0, [], [], [])
+
+    assert held.held_tenses == ("ind.pres", "ind.perf")
+    assert other.unwrap().held_tenses == ()
+
+    with sqlite3.connect(built.config.learning_db) as db:
+        db.execute("UPDATE card SET deleted_at = '2026-10-26 09:00:00'")
+    gone = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.pres"]).unwrap()
+    assert gone.held_tenses == ()
+    assert [c.card_type for c in gone.cards] == ["conjugation"]
+
+
+def _live_conjugation(ws: Workspace) -> list[tuple[object, ...]]:
+    return _rows(
+        ws, "SELECT id, content FROM card WHERE card_type = 'conjugation' AND deleted_at IS NULL"
+    )
+
+
+def _anrufen_card_with_reviews(ws: Workspace) -> int:
+    anrufen = _headword(ws, "anrufen", "verb")
+    plan = PlanWordCards(ws.config).execute(anrufen, 0, [], [], ["ind.pres", "ind.perf"])
+    [card_id] = CreateWordCards(ws.config).execute(plan.unwrap(), NOW).unwrap()
+    slots = plan.unwrap().cards[0].content["slots"]
+    given = {slot: forms[0] for slot, forms in slots.items()}
+    answer = AnswerConjugation(ws.config, enable_fuzzing=False)
+    answer.execute(card_id, given, NOW, "s1").unwrap()
+    answer.execute(card_id, given, NOW + timedelta(days=1), "s2").unwrap()
+    return card_id
+
+
+def test_ticking_another_tense_replaces_the_card_with_one_holding_all_and_keeps_reviews(
+    built: Workspace,
+) -> None:
+    old_id = _anrufen_card_with_reviews(built)
+    anrufen = _headword(built, "anrufen", "verb")
+    reviews = _rows(built, "SELECT * FROM review ORDER BY id")
+    assert len(reviews) == 2
+
+    plan = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.pret"]).unwrap()
+    assert plan.held_tenses == ("ind.pres", "ind.perf")
+    assert list(_conjugation(plan)["slots"]) == _slots("ind.pres", "ind.pret", "ind.perf")
+    [new_id] = CreateWordCards(built.config).execute(plan, NOW + timedelta(days=2)).unwrap()
+
+    [(live_id, content)] = _live_conjugation(built)
+    assert live_id == new_id != old_id
+    assert list(json.loads(str(content))["slots"]) == _slots("ind.pres", "ind.pret", "ind.perf")
+    [(last,)] = _rows(built, f"SELECT last_review FROM card WHERE id = {new_id}")
+    assert last is None
+    [(deleted,)] = _rows(built, f"SELECT deleted_at FROM card WHERE id = {old_id}")
+    assert deleted is not None
+    assert _rows(built, "SELECT * FROM review ORDER BY id") == reviews
+    held = PlanWordCards(built.config).execute(anrufen, 0, [], [], []).unwrap()
+    assert held.held_tenses == ("ind.pres", "ind.pret", "ind.perf")
+
+
+def test_the_replacement_is_audited_in_the_group_of_the_new_card(built: Workspace) -> None:
+    old_id = _anrufen_card_with_reviews(built)
+    anrufen = _headword(built, "anrufen", "verb")
+    plan = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.pret"]).unwrap()
+
+    [new_id] = CreateWordCards(built.config).execute(plan, NOW).unwrap()
+
+    [(group_delete,)] = _rows(
+        built,
+        "SELECT group_id FROM operations WHERE entity_type = 'card' "
+        f"AND action = 'update' AND entity_id = {old_id} AND field = 'deleted_at'",
+    )
+    [(group_create,)] = _rows(
+        built,
+        "SELECT group_id FROM operations WHERE entity_type = 'card' "
+        f"AND action = 'create' AND entity_id = {new_id}",
+    )
+    assert group_delete == group_create
+
+
+def test_ticking_only_held_or_formless_tenses_leaves_the_card_alone(built: Workspace) -> None:
+    old_id = _anrufen_card_with_reviews(built)
+    anrufen = _headword(built, "anrufen", "verb")
+    entry = anrufen.entries[0]
+    bare = replace(
+        anrufen,
+        entries=(
+            replace(
+                entry,
+                conjugation={k: v for k, v in entry.conjugation.items() if "pret" not in k},
+            ),
+        ),
+    )
+
+    for headword, tenses in (
+        (anrufen, ["ind.pres"]),
+        (anrufen, ["ind.pres", "ind.perf"]),
+        (bare, ["ind.pret"]),
+    ):
+        plan = PlanWordCards(built.config).execute(headword, 0, [], [], tenses).unwrap()
+        assert plan.cards == ()
+        assert CreateWordCards(built.config).execute(plan, NOW).unwrap() == []
+
+    assert [row[0] for row in _live_conjugation(built)] == [old_id]
+
+
+def test_the_plan_covers_the_held_tenses_in_list_order_and_nothing_when_none_ticked(
+    built: Workspace,
+) -> None:
+    anrufen = _headword(built, "anrufen", "verb")
+
+    plan = plan_word_cards(anrufen, 0, [], [], ["ind.pret"], held_tenses=("ind.perf",))
+    assert list(_conjugation(plan)["slots"]) == _slots("ind.pret", "ind.perf")
+
+    plan = plan_word_cards(anrufen, 0, [0], [], [], held_tenses=("ind.perf",))
+    assert [c for c in plan.cards if c.card_type == "conjugation"] == []
+
+
+def test_answering_a_conjugation_card_writes_one_review_graded_by_the_check(
+    built: Workspace,
+) -> None:
+    anrufen = _headword(built, "anrufen", "verb")
+    plan = PlanWordCards(built.config).execute(anrufen, 0, [], [], ["ind.pres", "ind.perf"])
+    [card_id] = CreateWordCards(built.config).execute(plan.unwrap(), NOW).unwrap()
+    slots = plan.unwrap().cards[0].content["slots"]
+    given = {slot: forms[0] for slot, forms in slots.items()}
+    assert (given["ind.pres.1sg"], given["ind.perf.1sg"]) == ("rufe an", "habe angerufen")
+    given |= {"ind.pres.2sg": "rufst", "ind.perf.2sg": ""}
     answer = AnswerConjugation(built.config, enable_fuzzing=False)
 
-    right = answer.execute(ids["ind.pres.1sg"], "rufe an", NOW, "s1").unwrap()
-    wrong = answer.execute(ids["ind.pres.2sg"], "rufst", NOW, "s1").unwrap()
+    check = answer.execute(card_id, given, NOW, "s1").unwrap()
 
-    assert (right.label, right.correct, right.expected) == ("ich", True, "rufe an")
-    assert (wrong.label, wrong.correct, wrong.expected) == ("du", False, "rufst an")
-    assert _rows(built, "SELECT rating, answer FROM review ORDER BY id") == [
-        (3, "rufe an"),
-        (1, "rufst"),
+    assert check.rating == Rating.Hard
+    assert len(check.fields) == 12
+    assert [s for s, f in check.fields.items() if not f.correct] == [
+        "ind.pres.2sg",
+        "ind.perf.2sg",
     ]
+    assert check.fields["ind.pres.2sg"].expected == "rufst an"
+    [(rating, stored)] = _rows(built, "SELECT rating, answer FROM review")
+    assert rating == 2
+    assert json.loads(str(stored)) == given
+    assert SessionSummary(built.config).execute("s1").unwrap() == SummaryCounts(1, 1)
 
 
 def _add(

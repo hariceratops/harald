@@ -58,6 +58,8 @@ uv run --with-requirements docs/requirements.txt mkdocs serve -f docs/mkdocs.yml
 - [ ] Typed checking of meaning answers, and notes on senses (built; awaiting
       confirmation), then an audit of the checked answers after 200 reviews
       or two weeks
+- [ ] One conjugation card per verb, and adding a tense to it later (built;
+      the phone check is outstanding)
 - [ ] New-card cap and sibling burying; editing a card's note;
       `harald-cli check` after a rebuild, keeping notes and labels
 - [ ] Phrase mode: Tatoeba phrase search, saving a pair as a card, and writing
