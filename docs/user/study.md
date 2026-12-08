@@ -30,6 +30,11 @@ more.
 - A sense listed twice is ticked in both places and gives its cards once.
 - A picker with nothing under the ticked usages says so, and `n` moves on.
 
+For each ticked usage, English senses need a German definition of the same
+usage, and the other way round, unless the other picker lists nothing under it.
+The confirm step names a usage that lacks its partner, and Create waits until
+it has one or its picks are gone.
+
 <!-- docs: keys add-word -->
 | Key | Does |
 |---|---|
