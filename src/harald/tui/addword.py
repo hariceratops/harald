@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from collections.abc import Collection
 from datetime import UTC, datetime
 
 from textual.app import ComposeResult
@@ -12,7 +13,7 @@ from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
 from harald.config import Config
-from harald.lexicon.model import PERSONS, TENSES, Headword
+from harald.lexicon.model import PERSONS, TENSES, USAGES, Headword
 from harald.text import fold
 from harald.use_cases.cards import CreateWordCards, PlanWordCards
 
@@ -35,6 +36,42 @@ def entry_label(hw: Headword, entry_index: int) -> str:
     if entry.senses:
         parts.append(entry.senses[0].gloss)
     return "  ".join(parts)
+
+
+def _matches(labels: tuple[str, ...], usages: Collection[str]) -> bool:
+    return any(u in labels for u in usages) or not any(u in labels for u in USAGES)
+
+
+def offered_usages(headword: Headword, entry_index: int | None) -> tuple[str, ...]:
+    if headword.pos != "verb":
+        return ()
+    labels = {
+        label
+        for sense in (headword.entries[entry_index].senses if entry_index is not None else ())
+        for label in sense.labels
+    } | {
+        label
+        for de_entry in headword.german
+        for de_sense in de_entry.senses
+        if de_sense.index is not None
+        for label in de_sense.labels
+    }
+    offered = tuple(u for u in USAGES if u in labels)
+    return offered if len(offered) >= 2 else ()
+
+
+def listed_under(
+    headword: Headword, entry_index: int | None, usages: Collection[str]
+) -> tuple[tuple[int, ...], tuple[tuple[int, int], ...]]:
+    senses = headword.entries[entry_index].senses if entry_index is not None else ()
+    en = tuple(i for i, sense in enumerate(senses) if _matches(sense.labels, usages))
+    de = tuple(
+        (e, i)
+        for e, de_entry in enumerate(headword.german)
+        for i, de_sense in enumerate(de_entry.senses)
+        if de_sense.index is not None and _matches(de_sense.labels, usages)
+    )
+    return en, de
 
 
 class PickEntryScreen(ModalScreen[int | None]):

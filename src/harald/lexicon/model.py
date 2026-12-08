@@ -13,6 +13,7 @@ TENSES = (
     ("subj2.pret", "Konjunktiv II"), ("subj2.plup", "Konj. II Plusq."),
     ("subj2.fut1", "Konj. II Futur I"), ("subj2.fut2", "Konj. II Futur II"),
 )  # fmt: skip
+USAGES = ("transitive", "intransitive", "reflexive", "impersonal")
 
 
 @dataclass(frozen=True)
