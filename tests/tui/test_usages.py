@@ -1,10 +1,8 @@
 from dataclasses import replace
 
-import pytest
-
 from harald.build.wiktextract_en import LABELS
 from harald.lexicon.model import USAGES, Entry, GermanSense, Headword, Sense
-from harald.tui.addword import listed_under, offered_usages
+from harald.tui.addword import listed_under, offered_usages, unpaired_usages
 from tests.tui.helpers import labelled_verb
 
 # Rules from design spec-revision-reflexive-transitive-picks §9.
@@ -94,9 +92,13 @@ def test_listed_under() -> None:
         assert listed_under(colloquial, 0, (usage,))[0] == (0,)
 
 
-@pytest.mark.skip(reason="placeholder")
 def test_unpaired_usages() -> None:
-    # TODO 041: freuen criterion -> (("transitive", "English"), ("reflexive", "German"));
-    # picks in both editions -> (); other edition lists nothing -> ();
-    # German-only verb never unpaired; no ticked usage -> ()
-    ...
+    both = ("transitive", "reflexive")
+    assert unpaired_usages(FREUEN, 0, both, [0], [(0, 0)]) == (
+        ("transitive", "English"),
+        ("reflexive", "German"),
+    )
+    assert unpaired_usages(FREUEN, 0, both, [0, 1], [(0, 0), (0, 2)]) == ()
+    assert unpaired_usages(SCHAEMEN, 0, both, [0], [(0, 0)]) == ()
+    assert unpaired_usages(GERMAN_ONLY, None, both, [], [(0, 0)]) == ()
+    assert unpaired_usages(FREUEN, 0, (), [0], [(0, 0)]) == ()

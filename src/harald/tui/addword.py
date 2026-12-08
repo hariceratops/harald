@@ -1,6 +1,6 @@
 import re
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 
 from textual.app import ComposeResult
@@ -72,6 +72,25 @@ def listed_under(
         if de_sense.index is not None and _matches(de_sense.labels, usages)
     )
     return en, de
+
+
+def unpaired_usages(
+    headword: Headword,
+    entry_index: int | None,
+    usages: Sequence[str],
+    en_picked: Collection[int],
+    de_picked: Collection[tuple[int, int]],
+) -> tuple[tuple[str, str], ...]:
+    unpaired: list[tuple[str, str]] = []
+    for usage in usages:
+        en, de = listed_under(headword, entry_index, (usage,))
+        en_has = any(i in en_picked for i in en)
+        de_has = any(p in de_picked for p in de)
+        if en_has and not de_has and de:
+            unpaired.append((usage, "English"))
+        if de_has and not en_has and en:
+            unpaired.append((usage, "German"))
+    return tuple(unpaired)
 
 
 class PickEntryScreen(ModalScreen[int | None]):
