@@ -465,7 +465,6 @@ def test_the_footer_shows_h_note_on_a_picker_step_and_fits_40_columns(
 
 
 # Usage-first pick step, design spec-revision-reflexive-transitive-picks §9.
-# Each pushes AddWordScreen with a labelled_verb headword from test_usages.
 
 
 async def _push(app: HaraldApp, pilot: Pilot[None], screen: AddWordScreen) -> None:
@@ -600,7 +599,6 @@ def test_step_counts_for_german_only_and_single_usage_verbs(built: Workspace) ->
 
 
 async def _freuen_criterion(app: HaraldApp, pilot: Pilot[None]) -> None:
-    """Transitive and reflexive ticked, English 1 and German [1] picked, at Confirm."""
     await pilot.press("space", "down", "space", "n")
     await pilot.pause()
     assert app.screen.query_one(SelectionList).highlighted == 1

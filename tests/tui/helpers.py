@@ -45,7 +45,7 @@ def labelled_verb(
     de: Sequence[tuple[tuple[str, ...], str]],
     german_only: bool = False,
 ) -> Headword:
-    """A verb with one sense per (labels, gloss) pair, German numbered from [1]."""
+    """German definitions are numbered from [1]."""
     senses = tuple(Sense(gloss, labels, ()) for labels, gloss in en)
     return Headword(
         lemma,

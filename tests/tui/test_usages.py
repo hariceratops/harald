@@ -52,7 +52,7 @@ GERMAN_ONLY = labelled_verb(
     german_only=True,
 )
 
-# its German edition lists nothing under transitive, its English nothing under reflexive
+# the pairing exception: each usage is listed in one edition only
 SCHAEMEN = labelled_verb(
     "schämen",
     [(("transitive",), "to shame")],
