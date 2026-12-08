@@ -20,6 +20,16 @@ Open an entry (`l`, search, pick a result), then press `a`.
   ticked tenses go into one **conjugation** card for the verb.
 - Nouns get no article card. The article is part of the answer.
 
+A verb whose senses are labelled with two or more usages (transitive,
+intransitive, reflexive, impersonal) starts with a usage step. Tick one or
+more.
+
+- The pickers then list only the senses of the ticked usages, under a heading
+  for each.
+- A sense without a usage label is listed under every usage.
+- A sense listed twice is ticked in both places and gives its cards once.
+- A picker with nothing under the ticked usages says so, and `n` moves on.
+
 <!-- docs: keys add-word -->
 | Key | Does |
 |---|---|
