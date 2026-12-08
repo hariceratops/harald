@@ -599,23 +599,91 @@ def test_step_counts_for_german_only_and_single_usage_verbs(built: Workspace) ->
     _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_unpaired_usages_block_create() -> None:
-    # TODO 041: freuen criterion; Confirm lists both lines, #next disabled,
-    # c writes nothing and is not in the footer
-    ...
+async def _freuen_criterion(app: HaraldApp, pilot: Pilot[None]) -> None:
+    """Transitive and reflexive ticked, English 1 and German [1] picked, at Confirm."""
+    await pilot.press("space", "down", "space", "n")
+    await pilot.pause()
+    assert app.screen.query_one(SelectionList).highlighted == 1
+    await pilot.press("space", "n")
+    await pilot.pause()
+    picker = app.screen.query_one(SelectionList)
+    picker.highlighted = _prompts(app).index("-- reflexive") + 2
+    await pilot.press("space", "n", "n")
+    await pilot.pause()
+    assert "Confirm" in _title(app)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_pairing_the_picks_enables_create() -> None:
-    # TODO 041: go back, pick German [3] and English 2; Create enabled, c writes the cards
-    ...
+@pytest.mark.parametrize("size", SIZES)
+def test_unpaired_usages_block_create(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _push(app, pilot, AddWordScreen(built.config, FREUEN, 0))
+        await _freuen_criterion(app, pilot)
+        lines = static_lines(app.screen, "#summary")
+        at = lines.index("Lacks a partner (b goes back)")
+        assert lines[at + 1 : at + 3] == [
+            "  transitive - English only",
+            "  reflexive - German only",
+        ]
+        assert app.screen.query_one("#next", Button).disabled
+        assert "c" not in [k for k, _, _ in _footer_keys(app)]
+        assert_inside(app.screen, size)
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        assert not built.config.learning_db.exists() or _cards(built) == []
+
+    _drive(built, size, script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_the_pairing_exception_shows_no_section() -> None:
-    # TODO 041: other edition lists nothing under the usage; Create enabled
-    ...
+def test_pairing_the_picks_enables_create(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _push(app, pilot, AddWordScreen(built.config, FREUEN, 0))
+        await _freuen_criterion(app, pilot)
+        await pilot.press("b", "b")
+        await pilot.pause()
+        assert "German definitions" in _title(app)
+        picker = app.screen.query_one(SelectionList)
+        picker.highlighted = _prompts(app).index("-- transitive") + 2
+        await pilot.press("space", "b")
+        await pilot.pause()
+        assert "English senses" in _title(app)
+        picker = app.screen.query_one(SelectionList)
+        picker.highlighted = _prompts(app).index("-- reflexive") + 1
+        await pilot.press("space", "n", "n", "n")
+        await pilot.pause()
+        assert "Confirm" in _title(app)
+        assert not any("Lacks a partner" in line for line in static_lines(app.screen, "#summary"))
+        assert not app.screen.query_one("#next", Button).disabled
+        assert "c" in [k for k, _, _ in _footer_keys(app)]
+        await pilot.press("c")
+        await pilot.pause()
+        assert not isinstance(app.screen, AddWordScreen)
+        assert sorted(t for t, _ in _cards(built)) == [
+            *["meaning_de_de"] * 2,
+            *["meaning_de_en"] * 2,
+            *["meaning_en_de"] * 2,
+        ]
+
+    _drive(built, (40, 30), script)
+
+
+def test_the_pairing_exception_shows_no_section(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _push(app, pilot, AddWordScreen(built.config, SCHAEMEN, 0))
+        await pilot.press("space", "down", "space", "n")
+        await pilot.pause()
+        assert "-- reflexive: nothing listed" in _prompts(app)
+        await pilot.press("space", "n")
+        await pilot.pause()
+        assert "-- transitive: nothing listed" in _prompts(app)
+        await pilot.press("space", "n", "n")
+        await pilot.pause()
+        assert "Confirm" in _title(app)
+        assert not any("Lacks a partner" in line for line in static_lines(app.screen, "#summary"))
+        assert not app.screen.query_one("#next", Button).disabled
+        assert "c" in [k for k, _, _ in _footer_keys(app)]
+
+    _drive(built, (40, 30), script)
 
 
 @pytest.mark.skip(reason="placeholder")

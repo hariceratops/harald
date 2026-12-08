@@ -186,6 +186,7 @@ class AddWordScreen(Screen[None]):
         self._tense_picked: list[str] = []
         self._tense_have: set[str] = set()
         self._new_count = 0
+        self._unpaired: tuple[tuple[str, str], ...] = ()
 
     def compose(self) -> ComposeResult:
         yield Header(icon="")
@@ -351,10 +352,13 @@ class AddWordScreen(Screen[None]):
         self.query_one("#back", Button).label = "Cancel" if self._at == 0 else "< Back"
         advance = self.query_one("#next", Button)
         advance.label = f"Create {self._new_count} cards" if step == "confirm" else "Next >"
-        advance.disabled = step == "confirm" and self._new_count == 0
+        advance.disabled = step == "confirm" and (self._new_count == 0 or bool(self._unpaired))
         self.refresh_bindings()
 
     def _show_confirm(self) -> None:
+        self._unpaired = unpaired_usages(
+            self._headword, self._entry_index, self._usages, self._en_picked, self._de_picked
+        )
         planned = PlanWordCards(self._config).execute(
             self._headword,
             self._entry_index,
@@ -386,6 +390,9 @@ class AddWordScreen(Screen[None]):
             lines.append("Nothing was ticked: b goes back, space ticks a row")
         if picked > len(plan.cards):
             lines.append(f"Already have: {picked - len(plan.cards)}")
+        if self._unpaired:
+            lines.append("Lacks a partner (b goes back)")
+            lines += [f"  {usage} - {edition} only" for usage, edition in self._unpaired]
         lines.append("Refused")
         lines += [
             f"  {_CARD_NAMES.get(r.card_type, r.card_type)} - missing: {', '.join(r.missing)}"
@@ -401,7 +408,7 @@ class AddWordScreen(Screen[None]):
         if action == "note":
             return self._step in ("en", "de")
         if action == "create":
-            return last and self._new_count > 0
+            return last and self._new_count > 0 and not self._unpaired
         return True
 
     def action_next(self) -> None:
