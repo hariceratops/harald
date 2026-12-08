@@ -35,6 +35,9 @@ usage, and the other way round, unless the other picker lists nothing under it.
 The confirm step names a usage that lacks its partner, and Create waits until
 it has one or its picks are gone.
 
+Going back and changing the usages unticks the senses no longer listed, and
+drops their notes.
+
 <!-- docs: keys add-word -->
 | Key | Does |
 |---|---|
