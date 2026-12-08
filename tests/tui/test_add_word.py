@@ -15,7 +15,7 @@ from harald.use_cases.lexicon import LoadHeadword
 from tests.conftest import Workspace
 from tests.tui.helpers import assert_inside, static_lines
 from tests.tui.test_navigation import SIZES, _drive
-from tests.tui.test_usages import FREUEN, GERMAN_ONLY, SCHAEMEN, SCHLAFEN, WASCHEN
+from tests.tui.test_usages import ANZIEHEN, FREUEN, GERMAN_ONLY, SCHAEMEN, SCHLAFEN, WASCHEN
 
 
 async def _open_entry(app: HaraldApp, pilot: Pilot[None], word: str) -> None:
@@ -465,7 +465,7 @@ def test_the_footer_shows_h_note_on_a_picker_step_and_fits_40_columns(
 
 
 # Usage-first pick step, design spec-revision-reflexive-transitive-picks §9.
-# Each pushes AddWordScreen(built.config, labelled_verb(...), 0).
+# Each pushes AddWordScreen with a labelled_verb headword from test_usages.
 
 
 async def _push(app: HaraldApp, pilot: Pilot[None], screen: AddWordScreen) -> None:
@@ -686,15 +686,70 @@ def test_the_pairing_exception_shows_no_section(built: Workspace) -> None:
     _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_changing_the_usage_drops_picks_and_notes_that_no_longer_match() -> None:
-    # TODO 042: tick reflexive, h-note English 2, back, tick only transitive -> English 2 not
-    # listed; back, re-tick reflexive -> English 2 unticked, no "+ note"
-    ...
+@pytest.mark.parametrize("size", SIZES)
+def test_changing_the_usage_drops_picks_and_notes_that_no_longer_match(
+    built: Workspace, size: tuple[int, int]
+) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _push(app, pilot, AddWordScreen(built.config, FREUEN, 0))
+        await pilot.press("down", "space", "n")
+        await pilot.pause()
+        assert app.screen.query_one(SelectionList).highlighted == 1
+        await pilot.press("h")
+        await pilot.pause()
+        app.screen.query_one(Input).value = "glad"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert _prompts(app)[1].startswith("2. ") and _prompts(app)[1].endswith("  + note")
+        assert list(app.screen.query_one(SelectionList).selected) == [1]
+
+        await pilot.press("b")
+        await pilot.pause()
+        assert "Usage" in _title(app)
+        await pilot.press("space", "down", "space", "n")
+        await pilot.pause()
+        assert "English senses" in _title(app)
+        assert [p.split(".")[0] for p in _prompts(app)] == ["-- transitive", "1"]
+        assert not app.screen.query_one(SelectionList).selected
+        assert_inside(app.screen, size)
+
+        await pilot.press("b")
+        await pilot.pause()
+        await pilot.press("down", "space", "n")
+        await pilot.pause()
+        picker = app.screen.query_one(SelectionList)
+        prompts = _prompts(app)
+        english_2 = prompts.index("-- reflexive") + 1
+        assert prompts[english_2].startswith("2. ")
+        assert not any("+ note" in p for p in prompts)
+        assert not picker.selected
+
+    _drive(built, size, script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_picks_that_still_match_survive_a_usage_change() -> None:
-    # TODO 042: anziehen German definition ticked with a note under reflexive survives
-    # a change to transitive with its tick and "+ note"
-    ...
+def test_picks_that_still_match_survive_a_usage_change(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _push(app, pilot, AddWordScreen(built.config, ANZIEHEN, 0))
+        await pilot.press("down", "space", "n", "n")
+        await pilot.pause()
+        assert "German definitions" in _title(app)
+        assert _prompts(app)[2].startswith("[1] Kleidung anlegen")
+        assert app.screen.query_one(SelectionList).highlighted == 2
+        await pilot.press("h")
+        await pilot.pause()
+        app.screen.query_one(Input).value = "put on"
+        await pilot.press("enter")
+        await pilot.pause()
+
+        await pilot.press("b", "b")
+        await pilot.pause()
+        assert "Usage" in _title(app)
+        await pilot.press("space", "down", "space", "n", "n")
+        await pilot.pause()
+        assert "German definitions" in _title(app)
+        prompts = _prompts(app)
+        assert prompts[0] == "-- transitive"
+        assert prompts[2] == "[1] Kleidung anlegen  + note"
+        assert list(app.screen.query_one(SelectionList).selected) == [(0, 0)]
+
+    _drive(built, (40, 30), script)

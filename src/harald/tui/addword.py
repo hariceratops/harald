@@ -413,11 +413,21 @@ class AddWordScreen(Screen[None]):
 
     def action_next(self) -> None:
         self._capture()
-        if self._step == "usage" and not self._usages:
-            self.notify("Tick at least one usage", severity="warning")
-            return
+        if self._step == "usage":
+            if not self._usages:
+                self.notify("Tick at least one usage", severity="warning")
+                return
+            self._drop_unlisted()
         self._at += 1
         self._show()
+
+    def _drop_unlisted(self) -> None:
+        # notes go too, ticked or not, so an unlisted sense's note can't return with its usage
+        en, de = listed_under(self._headword, self._entry_index, self._usages)
+        self._en_picked = [i for i in self._en_picked if i in en]
+        self._de_picked = [p for p in self._de_picked if p in de]
+        self._en_notes = {i: note for i, note in self._en_notes.items() if i in en}
+        self._de_notes = {p: note for p, note in self._de_notes.items() if p in de}
 
     def action_note(self) -> None:
         picker = self.query_one("#picker", SelectionList)
