@@ -13,12 +13,23 @@ by a newer version.
 
 Open an entry (`l`, search, pick a result), then press `a`.
 
-- Pick English senses: each gives a **German → English** and an
+Add word is one page, with a heading per section: English senses, then German
+definitions. A section with nothing to offer is left out.
+
+- English senses: each gives a **German → English** and an
   **English → German** card.
-- Pick German definitions: each gives a **German → German** card.
+- German definitions: each gives a **German → German** card.
 - Verbs also get a **Stammformen** card and offer tenses (none ticked). All
   ticked tenses go into one **conjugation** card for the verb.
 - Nouns get no article card. The article is part of the answer.
+
+`space`, `enter` or a tap ticks a row. The Create button counts the cards as you
+tick. The status after the last section lists them by type, and Create stays off
+while nothing is ticked. `end` goes to the last row and shows the status, and
+`pgup` / `pgdn` move a screen. Nothing is written until you create, so `esc`
+costs nothing.
+
+Verbs still add in steps for now: `n` goes on and `b` back.
 
 A verb whose senses are labelled with two or more usages (transitive,
 intransitive, reflexive, impersonal) starts with a usage step. Tick one or
@@ -41,10 +52,12 @@ drops their notes.
 <!-- docs: keys add-word -->
 | Key | Does |
 |---|---|
-| `space` | tick or untick a row |
-| `n` / `b` | next / back |
+| `space` / `enter` | tick or untick a row |
 | `h` | add a note to the row |
-| `c` | confirm and create |
+| `c` | create the cards |
+| `end` | last row and the status |
+| `pgup` / `pgdn` | a screen up or down |
+| `n` / `b` | next / back (verbs) |
 | `esc` | cancel |
 
 - Rows that already have cards are marked `(has cards)`.
