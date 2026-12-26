@@ -88,7 +88,7 @@ import harald.build.graph
 import harald.build.run
 from harald.cli import cli, main
 from harald.core.result import Result
-from harald.tui.addword import AddWordWizard
+from harald.tui.addword import AddWordScreen
 from harald.tui.app import HaraldApp
 from harald.tui.entry import EntryScreen
 from harald.tui.home import HomeScreen
@@ -374,7 +374,7 @@ KEY_SCREENS: dict[str, tuple[type[Screen[Any]], tuple[type[Widget], ...]]] = {
     "home": (HomeScreen, (OptionList,)),
     "lookup": (LookupScreen, (Input, OptionList)),
     "entry": (EntryScreen, ()),
-    "add-word": (AddWordWizard, (SelectionList,)),
+    "add-word": (AddWordScreen, (SelectionList,)),
     "study": (StudyScreen, (Input,)),
 }
 

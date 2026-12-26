@@ -8,7 +8,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Footer, Input, SelectionList, Static
 from textual.widgets._footer import FooterKey
 
-from harald.tui.addword import AddWordScreen, AddWordWizard, NoteScreen, PickEntryScreen
+from harald.tui.addword import AddWordScreen, NoteScreen, PickEntryScreen
 from harald.tui.app import HaraldApp
 from harald.tui.entry import EntryScreen
 from harald.use_cases.lexicon import LoadHeadword
@@ -74,295 +74,6 @@ def _note_box_fits(app: HaraldApp, size: tuple[int, int]) -> None:
         if widget.display and widget.region.area:
             assert widget.region.bottom <= size[1], f"{widget} runs past the height"
     assert app.screen.query_one("#note-hint").region.y <= 6
-
-
-# Usage-first pick step, design spec-revision-reflexive-transitive-picks §9.
-
-
-async def _push(app: HaraldApp, pilot: Pilot[None], screen: AddWordWizard) -> None:
-    await app.push_screen(screen)
-    await pilot.pause()
-
-
-def _title(app: HaraldApp) -> str:
-    # static_lines cuts the title short where the screen wraps it
-    return str(app.screen.query_one("#step", Static).content)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_freuen_starts_with_a_usage_step(built: Workspace, size: tuple[int, int]) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, FREUEN, 0))
-        assert "Step 1 of 5: Usage (pickers list only these)" in _title(app)
-        assert _prompts(app) == ["transitive", "reflexive", "impersonal"]
-        assert not app.screen.query_one(SelectionList).selected
-        assert [(k, d) for k, d, _ in _footer_keys(app)] == [
-            ("n", "Next"),
-            ("b", "Back"),
-            ("esc", "Cancel"),
-        ]
-        assert_inside(app.screen, size)
-
-    _drive(built, size, script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_ticking_reflexive_groups_only_matching_senses(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, FREUEN, 0))
-        await pilot.press("down", "space", "n")
-        await pilot.pause()
-        assert "Step 2 of 5: English senses" in _title(app)
-        prompts = _prompts(app)
-        assert prompts[0] == "-- reflexive"
-        assert [p.split(".")[0] for p in prompts[1:]] == ["2", "3", "4", "5"]
-        assert all("[reflexive]" in p for p in prompts[1:])
-        assert app.screen.query_one(SelectionList).highlighted == 1
-        assert_inside(app.screen, size)
-
-        await pilot.press("n")
-        await pilot.pause()
-        assert "Step 3 of 5: German definitions" in _title(app)
-        prompts = _prompts(app)
-        assert prompts[:2] == ["-- reflexive", "freuen"]
-        assert [p.split("]")[0] for p in prompts[2:]] == ["[1", "[2"]
-        assert app.screen.query_one(SelectionList).highlighted == 2
-        assert_inside(app.screen, size)
-
-        await pilot.press("n")
-        await pilot.pause()
-        assert_inside(app.screen, size)
-        await pilot.press("n")
-        await pilot.pause()
-        assert_inside(app.screen, size)
-        assert not built.config.learning_db.exists() or _cards(built) == []
-
-    _drive(built, size, script)
-
-
-def test_next_with_no_usage_ticked_stays_and_toasts(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, FREUEN, 0))
-        await pilot.press("n")
-        await pilot.pause()
-        assert "Step 1 of 5: Usage" in _title(app)
-        assert any(n.message == "Tick at least one usage" for n in app._notifications)
-
-    _drive(built, (40, 30), script)
-
-
-def test_a_sense_under_two_usages_gives_its_cards_once(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, WASCHEN, 0))
-        assert _prompts(app) == ["transitive", "intransitive", "reflexive"]
-        await pilot.press("space", "down", "space", "n")
-        await pilot.pause()
-        picker = app.screen.query_one(SelectionList)
-        prompts = _prompts(app)
-        assert [p for p in prompts if p.startswith("--")] == ["-- transitive", "-- intransitive"]
-        assert [picker.get_option_at_index(i).value for i in (1, 3)] == [0, 0]
-        await pilot.press("space")
-        await pilot.pause()
-        assert list(picker.selected) == [0]
-        await pilot.press("n", "n", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("1 x German -> English" in line for line in lines)
-        assert any("1 x English -> German" in line for line in lines)
-
-    _drive(built, (40, 30), script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_an_empty_picker_says_so_and_next_skips_it(built: Workspace, size: tuple[int, int]) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, SCHAEMEN, 0))
-        await pilot.press("down", "space", "n")
-        await pilot.pause()
-        assert "Step 2 of 5: English senses" in _title(app)
-        assert _prompts(app) == ["-- reflexive: nothing listed"]
-        picker = app.screen.query_one(SelectionList)
-        assert picker.highlighted is None
-        await pilot.press("space", "h")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert not picker.selected
-        assert_inside(app.screen, size)
-        await pilot.press("n")
-        await pilot.pause()
-        assert "Step 3 of 5: German definitions" in _title(app)
-
-    _drive(built, size, script)
-
-
-def test_step_counts_for_german_only_and_single_usage_verbs(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, GERMAN_ONLY, None))
-        assert "Step 1 of 4: Usage" in _title(app)
-        await pilot.press("escape")
-        await pilot.pause()
-        await _push(app, pilot, AddWordWizard(built.config, SCHLAFEN, 0))
-        assert "Step 1 of 4: English senses" in _title(app)
-        assert not any(p.startswith("--") for p in _prompts(app))
-
-    _drive(built, (40, 30), script)
-
-
-async def _freuen_criterion(app: HaraldApp, pilot: Pilot[None]) -> None:
-    await pilot.press("space", "down", "space", "n")
-    await pilot.pause()
-    assert app.screen.query_one(SelectionList).highlighted == 1
-    await pilot.press("space", "n")
-    await pilot.pause()
-    picker = app.screen.query_one(SelectionList)
-    picker.highlighted = _prompts(app).index("-- reflexive") + 2
-    await pilot.press("space", "n", "n")
-    await pilot.pause()
-    assert "Confirm" in _title(app)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_unpaired_usages_block_create(built: Workspace, size: tuple[int, int]) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, FREUEN, 0))
-        await _freuen_criterion(app, pilot)
-        lines = static_lines(app.screen, "#summary")
-        at = lines.index("Lacks a partner (b goes back)")
-        assert lines[at + 1 : at + 3] == [
-            "  transitive - English only",
-            "  reflexive - German only",
-        ]
-        assert app.screen.query_one("#next", Button).disabled
-        assert "c" not in [k for k, _, _ in _footer_keys(app)]
-        assert_inside(app.screen, size)
-        await pilot.press("c")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert not built.config.learning_db.exists() or _cards(built) == []
-
-    _drive(built, size, script)
-
-
-def test_pairing_the_picks_enables_create(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, FREUEN, 0))
-        await _freuen_criterion(app, pilot)
-        await pilot.press("b", "b")
-        await pilot.pause()
-        assert "German definitions" in _title(app)
-        picker = app.screen.query_one(SelectionList)
-        picker.highlighted = _prompts(app).index("-- transitive") + 2
-        await pilot.press("space", "b")
-        await pilot.pause()
-        assert "English senses" in _title(app)
-        picker = app.screen.query_one(SelectionList)
-        picker.highlighted = _prompts(app).index("-- reflexive") + 1
-        await pilot.press("space", "n", "n", "n")
-        await pilot.pause()
-        assert "Confirm" in _title(app)
-        assert not any("Lacks a partner" in line for line in static_lines(app.screen, "#summary"))
-        assert not app.screen.query_one("#next", Button).disabled
-        assert "c" in [k for k, _, _ in _footer_keys(app)]
-        await pilot.press("c")
-        await pilot.pause()
-        assert not isinstance(app.screen, AddWordWizard)
-        assert sorted(t for t, _ in _cards(built)) == [
-            *["meaning_de_de"] * 2,
-            *["meaning_de_en"] * 2,
-            *["meaning_en_de"] * 2,
-        ]
-
-    _drive(built, (40, 30), script)
-
-
-def test_the_pairing_exception_shows_no_section(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, SCHAEMEN, 0))
-        await pilot.press("space", "down", "space", "n")
-        await pilot.pause()
-        assert "-- reflexive: nothing listed" in _prompts(app)
-        await pilot.press("space", "n")
-        await pilot.pause()
-        assert "-- transitive: nothing listed" in _prompts(app)
-        await pilot.press("space", "n", "n")
-        await pilot.pause()
-        assert "Confirm" in _title(app)
-        assert not any("Lacks a partner" in line for line in static_lines(app.screen, "#summary"))
-        assert not app.screen.query_one("#next", Button).disabled
-        assert "c" in [k for k, _, _ in _footer_keys(app)]
-
-    _drive(built, (40, 30), script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_changing_the_usage_drops_picks_and_notes_that_no_longer_match(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, FREUEN, 0))
-        await pilot.press("down", "space", "n")
-        await pilot.pause()
-        assert app.screen.query_one(SelectionList).highlighted == 1
-        await pilot.press("h")
-        await pilot.pause()
-        app.screen.query_one(Input).value = "glad"
-        await pilot.press("enter")
-        await pilot.pause()
-        assert _prompts(app)[1].startswith("2. ") and _prompts(app)[1].endswith("  + note")
-        assert list(app.screen.query_one(SelectionList).selected) == [1]
-
-        await pilot.press("b")
-        await pilot.pause()
-        assert "Usage" in _title(app)
-        await pilot.press("space", "down", "space", "n")
-        await pilot.pause()
-        assert "English senses" in _title(app)
-        assert [p.split(".")[0] for p in _prompts(app)] == ["-- transitive", "1"]
-        assert not app.screen.query_one(SelectionList).selected
-        assert_inside(app.screen, size)
-
-        await pilot.press("b")
-        await pilot.pause()
-        await pilot.press("down", "space", "n")
-        await pilot.pause()
-        picker = app.screen.query_one(SelectionList)
-        prompts = _prompts(app)
-        english_2 = prompts.index("-- reflexive") + 1
-        assert prompts[english_2].startswith("2. ")
-        assert not any("+ note" in p for p in prompts)
-        assert not picker.selected
-
-    _drive(built, size, script)
-
-
-def test_picks_that_still_match_survive_a_usage_change(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _push(app, pilot, AddWordWizard(built.config, ANZIEHEN, 0))
-        await pilot.press("down", "space", "n", "n")
-        await pilot.pause()
-        assert "German definitions" in _title(app)
-        assert _prompts(app)[2].startswith("[1] Kleidung anlegen")
-        assert app.screen.query_one(SelectionList).highlighted == 2
-        await pilot.press("h")
-        await pilot.pause()
-        app.screen.query_one(Input).value = "put on"
-        await pilot.press("enter")
-        await pilot.pause()
-
-        await pilot.press("b", "b")
-        await pilot.pause()
-        assert "Usage" in _title(app)
-        await pilot.press("space", "down", "space", "n", "n")
-        await pilot.pause()
-        assert "German definitions" in _title(app)
-        prompts = _prompts(app)
-        assert prompts[0] == "-- transitive"
-        assert prompts[2] == "[1] Kleidung anlegen  + note"
-        assert list(app.screen.query_one(SelectionList).selected) == [(0, 0)]
-
-    _drive(built, (40, 30), script)
 
 
 # One-page Add word, design spec-revision-one-page-add-word §11.
@@ -922,12 +633,6 @@ def test_routing_for_verbs_without_a_usage_step(built: Workspace) -> None:
         assert any(p.startswith("German definitions") for p in prompts)
         assert any(p.startswith("Tenses") for p in prompts)
         assert not any(p.startswith("Usage") for p in prompts)
-        await pilot.press("escape", "escape")
-        await app.push_screen(EntryScreen(built.config, FREUEN))
-        await pilot.pause()
-        await pilot.press("a")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
 
     _drive(built, (40, 30), script)
 
@@ -949,54 +654,190 @@ def test_the_tenses_scroll_at_40x12(built: Workspace) -> None:
     _drive(built, (40, 12), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_freuen_usage_pairing_and_drop_on_the_page() -> None:
-    # TODO 045 [SIZES], AddWordScreen(config, FREUEN, 0): usage rows transitive/reflexive/impersonal
-    # unticked, sections "-- no usage ticked"; tick transitive+reflexive, note on English 1 (ticks
-    # it), German [1] under reflexive: "Lacks a partner", "transitive - English only", "reflexive -
-    # German only", Create disabled, c writes nothing; untick transitive: English 1 unlisted and
-    # unticked, status names reflexive only; re-tick: English 1 unticked, no "+ note"
-    ...
+def _selected(app: HaraldApp) -> list[object]:
+    return list(app.screen.query_one(SelectionList).selected)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_picks_that_still_match_survive_unticking_a_usage_on_the_page() -> None:
-    # TODO 045: ANZIEHEN German [1] ticked with a note under reflexive; tick transitive, untick
-    # reflexive: [1] still ticked with "+ note"
-    ...
+async def _freuen_unpaired(app: HaraldApp, pilot: Pilot[None]) -> None:
+    await _tick(app, pilot, _row(app, "transitive"))
+    await _tick(app, pilot, _row(app, "reflexive"))
+    app.screen.query_one(SelectionList).highlighted = _row(app, "1. ")
+    await pilot.pause()
+    await _note(app, pilot, "to please")
+    await _tick(app, pilot, _row(app, "[1]"))
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_pairing_resolved_enables_create_on_the_page() -> None:
-    # TODO 045: add English 2 under reflexive and German [3] under transitive: no "Lacks a partner",
-    # Create enabled, c writes 2 of each meaning card type
-    ...
+@pytest.mark.parametrize("size", SIZES)
+def test_freuen_usage_pairing_and_drop_on_the_page(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, FREUEN, 0))
+        await pilot.pause()
+        prompts = _prompts(app)
+        assert prompts[:5] == [
+            "Usage (lists only these)",
+            "transitive",
+            "reflexive",
+            "impersonal",
+        ] + ["English senses (de->en, en->de)"]
+        assert [p for p in prompts if p == "-- no usage ticked"] == ["-- no usage ticked"] * 2
+        assert not _selected(app)
+        assert app.screen.query_one(SelectionList).highlighted == 1
+
+        await _freuen_unpaired(app, pilot)
+        lines = _status(app)
+        at = lines.index("Lacks a partner")
+        assert lines[at + 1 : at + 3] == [
+            "  transitive - English only",
+            "  reflexive - German only",
+        ]
+        assert _create_button(app).disabled
+        assert "c" not in [k for k, _, _ in _footer_keys(app)]
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        assert not built.config.learning_db.exists() or _cards(built) == []
+        assert_highlight_visible(app.screen)
+        _create_visible(app)
+
+        await _tick(app, pilot, _row(app, "transitive"))
+        assert not any(p.startswith("1. ") for p in _prompts(app))
+        assert ("en", 0) not in _selected(app)
+        lines = _status(app)
+        assert "  reflexive - German only" in lines
+        assert "  transitive - English only" not in lines
+
+        await _tick(app, pilot, _row(app, "transitive"))
+        english_1 = _prompts(app)[_row(app, "1. ")]
+        assert "+ note" not in english_1
+        assert ("en", 0) not in _selected(app)
+        assert_highlight_visible(app.screen)
+        _create_visible(app)
+
+    _drive(built, size, script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_the_pairing_exception_on_the_page() -> None:
-    # TODO 045: SCHAEMEN both usages ticked: "-- reflexive: nothing listed" in English,
-    # "-- transitive: nothing listed" in German, no "Lacks a partner", Create enabled
-    ...
+def test_unticking_every_usage_lists_nothing(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, FREUEN, 0))
+        await pilot.pause()
+        await _freuen_unpaired(app, pilot)
+        await _tick(app, pilot, _row(app, "transitive"))
+        await _tick(app, pilot, _row(app, "reflexive"))
+        assert not _selected(app)
+        assert [p for p in _prompts(app) if p == "-- no usage ticked"] == ["-- no usage ticked"] * 2
+        assert "Nothing ticked: space ticks a row" in _status(app)
+        assert _create_button(app).disabled
+
+    _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_a_sense_under_two_usages_gives_its_cards_once_on_the_page() -> None:
-    # TODO 045: WASCHEN intransitive+transitive: space on its first row ticks both rows,
-    # selected holds ("en", 0) once, status shows one of each meaning card
-    ...
+def test_picks_that_still_match_survive_unticking_a_usage_on_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, ANZIEHEN, 0))
+        await pilot.pause()
+        await _tick(app, pilot, _row(app, "reflexive"))
+        app.screen.query_one(SelectionList).highlighted = _row(app, "[1]")
+        await pilot.pause()
+        await _note(app, pilot, "put on")
+        assert _selected(app) == [("usage", "reflexive"), ("de", 0, 0)]
+        await _tick(app, pilot, _row(app, "transitive"))
+        await _tick(app, pilot, _row(app, "reflexive"))
+        assert _selected(app) == [("usage", "transitive"), ("de", 0, 0)]
+        assert "[1] Kleidung anlegen  + note" in _prompts(app)
+
+    _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_a_german_only_verb_on_the_page() -> None:
-    # TODO 045: GERMAN_ONLY has Usage, German and Tenses sections and no English section
-    ...
+def test_pairing_resolved_enables_create_on_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, FREUEN, 0))
+        await pilot.pause()
+        await _freuen_unpaired(app, pilot)
+        await _tick(app, pilot, _row(app, "2. "))
+        await _tick(app, pilot, _row(app, "[3]"))
+        assert not any("Lacks a partner" in line for line in _status(app))
+        assert not _create_button(app).disabled
+        assert "c" in [k for k, _, _ in _footer_keys(app)]
+        await pilot.press("c")
+        await pilot.pause()
+        assert not isinstance(app.screen, AddWordScreen)
+        assert sorted(t for t, _ in _cards(built)) == [
+            *["meaning_de_de"] * 2,
+            *["meaning_de_en"] * 2,
+            *["meaning_en_de"] * 2,
+        ]
+
+    _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_every_headword_opens_the_page() -> None:
-    # TODO 045: anrufen and FREUEN from Entry both open AddWordScreen
-    ...
+def test_the_pairing_exception_on_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, SCHAEMEN, 0))
+        await pilot.pause()
+        await _tick(app, pilot, _row(app, "transitive"))
+        await _tick(app, pilot, _row(app, "reflexive"))
+        prompts = _prompts(app)
+        assert "-- reflexive: nothing listed" in prompts
+        assert "-- transitive: nothing listed" in prompts
+        await _tick(app, pilot, _row(app, "1. "))
+        await _tick(app, pilot, _row(app, "[1]"))
+        assert not any("Lacks a partner" in line for line in _status(app))
+        assert not _create_button(app).disabled
+        assert "c" in [k for k, _, _ in _footer_keys(app)]
+
+    _drive(built, (40, 30), script)
+
+
+def test_a_sense_under_two_usages_gives_its_cards_once_on_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, WASCHEN, 0))
+        await pilot.pause()
+        await _tick(app, pilot, _row(app, "transitive"))
+        await _tick(app, pilot, _row(app, "intransitive"))
+        prompts = _prompts(app)
+        assert [p for p in prompts if p.startswith("--")] == [
+            "-- transitive",
+            "-- intransitive",
+            "-- transitive",
+            "-- intransitive",
+        ]
+        rows = [i for i, p in enumerate(prompts) if p.startswith("1. ")]
+        assert len(rows) == 2
+        await _tick(app, pilot, rows[0])
+        assert [v for v in _selected(app) if v == ("en", 0)] == [("en", 0)]
+        selection = app.screen.query_one(SelectionList)
+        assert all(selection.get_option_at_index(i).value == ("en", 0) for i in rows)
+        assert "  1 x German -> English" in _status(app)
+        assert "  1 x English -> German" in _status(app)
+
+    _drive(built, (40, 30), script)
+
+
+def test_a_german_only_verb_on_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, GERMAN_ONLY, None))
+        await pilot.pause()
+        prompts = _prompts(app)
+        assert prompts[0].startswith("Usage")
+        assert not any(p.startswith("English senses") for p in prompts)
+        assert any(p.startswith("German definitions") for p in prompts)
+        assert any(p.startswith("Tenses") for p in prompts)
+
+    _drive(built, (40, 30), script)
+
+
+def test_every_headword_opens_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        for word in (SCHLAFEN, FREUEN):
+            await app.push_screen(EntryScreen(built.config, word))
+            await pilot.pause()
+            await pilot.press("a")
+            await pilot.pause()
+            assert isinstance(app.screen, AddWordScreen)
+            await pilot.press("escape", "escape")
+            await pilot.pause()
+
+    _drive(built, (40, 30), script)
 
 
 @pytest.mark.skip(reason="placeholder")

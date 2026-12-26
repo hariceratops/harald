@@ -34,8 +34,6 @@ Sleep 2s
 Type "a"
 Sleep 2s
 Space
-Sleep 1500ms
-Type "n"
 Sleep 2500ms
 Type "c"
 Sleep 3s
@@ -75,14 +73,10 @@ Sleep 2s
 
 Type "a"
 Sleep 1500ms
-Type "n"
-Sleep 1500ms
 Space
 Down
 Down
 Space
-Sleep 1500ms
-Type "n"
 Sleep 2s
 Type "c"
 Sleep 2500ms
