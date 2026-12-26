@@ -20,6 +20,10 @@ Spec: `dev/specs/spec-revision-one-page-add-word.md`
   cards takes no note are unchanged. The modal is unchanged.
 - `esc` from the page with picks made leaves `learning.db` unchanged.
 - The page fits 40 columns at 40x12, 40x30 and 100x30.
+- The status sits in the scroll after the last section, and `end` shows it.
+- `pgup` and `pgdn` move a screen and keep the highlighted row visible. The
+  list never scrolls inside the page, and the highlighted row stays visible
+  after a resize.
 - Verbs still open the wizard and behave as before.
 - The user guide (`docs/user/study.md`, Add a word) describes the page for these
   words.

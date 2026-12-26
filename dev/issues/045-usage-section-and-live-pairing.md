@@ -20,6 +20,8 @@ Spec: `dev/specs/spec-revision-one-page-add-word.md`
 - Only the senses of the ticked usages are listed, grouped by usage, with
   unlabelled senses under every usage, as today. A sense listed under two
   usages gives its cards once.
+- With no usage ticked, the English and German sections list nothing and say
+  so.
 - The wizard, the Confirm step and the `n` and `b` keys are gone. The
   `add-word` key table in the guide and `tests/docs/test_key_tables.py` match
   the keys that remain.
