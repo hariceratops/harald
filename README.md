@@ -62,7 +62,7 @@ uv run --with-requirements docs/requirements.txt mkdocs serve -f docs/mkdocs.yml
       the phone check is outstanding)
 - [ ] Pick a usage first in Add word, so a verb's English and German picks
       agree on reflexive or transitive (built; the phone check is outstanding)
-- [ ] Add word on one page, with the cards to create shown live (specified)
+- [ ] Add word on one page, with the cards to create shown live (built; the phone check is outstanding)
 - [ ] New-card cap and sibling burying; editing a card's note;
       `harald-cli check` after a rebuild, keeping notes and labels
 - [ ] Phrase mode: Tatoeba phrase search, saving a pair as a card, and writing
