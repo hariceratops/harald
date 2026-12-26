@@ -584,6 +584,14 @@ class AddWordScreen(Screen[None]):
                     return False
                 if not planned.unwrap().cards:
                     self._have.add(("de", e, i))
+        if self._headword.pos == "verb":
+            planned = PlanWordCards(self._config).execute(
+                self._headword, self._entry_index, [], [], []
+            )
+            if planned.is_err:
+                self.notify(str(planned.unwrap_err()), severity="error")
+                return False
+            self._have.update(("tense", stem) for stem in planned.unwrap().held_tenses)
         return True
 
     def _picks(self) -> tuple[list[str], list[int], list[tuple[int, int]], list[str]]:
@@ -637,6 +645,11 @@ class AddWordScreen(Screen[None]):
                     text = f"[{de_sense.index}] {_labelled(de_sense.labels, de_sense.gloss)}"
                     text += mark(("de", e, i), self._de_notes.get((e, i), ""))
                     out.append(Selection(Content(text), ("de", e, i), ("de", e, i) in picked))
+        if self._headword.pos == "verb":
+            label(Content.styled("Tenses (all in one card)", "bold"))
+            for stem, name in TENSES:
+                text = f"{name}{mark(('tense', stem), '')}"
+                out.append(Selection(Content(text), ("tense", stem), ("tense", stem) in picked))
         return out
 
     def _recompute(self) -> None:
@@ -652,7 +665,15 @@ class AddWordScreen(Screen[None]):
         else:
             plan = planned.unwrap()
             by_type = Counter(c.card_type for c in plan.cards)
-            picked = 2 * len(en) + len(de)
+            entry = (
+                self._headword.entries[self._entry_index] if self._entry_index is not None else None
+            )
+            asks_conjugation = entry is not None and any(
+                entry.conjugation.get(f"{stem}.{suffix}")
+                for stem in tenses
+                for suffix, _ in PERSONS
+            )
+            picked = 2 * len(en) + len(de) + asks_conjugation
             lines = [f"Cards to create: {len(plan.cards)}"]
             lines += [f"  {n} x {_CARD_NAMES[t]}" for t, n in by_type.items()]
             if picked and not plan.cards:

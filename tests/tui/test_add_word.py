@@ -36,21 +36,6 @@ def _cards(ws: Workspace) -> list[tuple[str, str]]:
         ).fetchall()
 
 
-def test_a_tense_with_no_forms_is_refused_and_not_reported_as_unticked(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        loaded = LoadHeadword(built.config).execute("anrufen", "verb").unwrap().unwrap()
-        bare = replace(loaded, entries=(replace(loaded.entries[0], conjugation={}),))
-        await app.push_screen(AddWordWizard(built.config, bare, 0))
-        await pilot.pause()
-        await pilot.press("n", "space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("Präsens (all persons)" in line for line in lines)
-        assert not any("Nothing was ticked" in line for line in lines)
-
-    _drive(built, (100, 30), script)
-
-
 def _conjugation_cards(ws: Workspace) -> list[list[str]]:
     """The slots of each live conjugation card."""
     with sqlite3.connect(ws.config.learning_db) as db:
@@ -62,70 +47,6 @@ def _conjugation_cards(ws: Workspace) -> list[list[str]]:
 
 def _slots(stem: str) -> list[str]:
     return [f"{stem}.{p}" for p in ("1sg", "2sg", "3sg", "1pl", "2pl", "3pl")]
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_a_verb_gets_a_tense_step_and_one_conjugation_card(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "anrufen")
-        await pilot.press("a", "n")
-        await pilot.pause()
-        # static_lines cuts this title short where the screen wraps it
-        step = str(app.screen.query_one("#step", Static).content)
-        assert "Step 2 of 3: Conjugation tenses (all in one card)" in step
-        picker = app.screen.query_one(SelectionList)
-        assert picker.option_count == 14
-        assert not picker.selected
-        assert_inside(app.screen, size)
-        # Präsens and Perfekt
-        await pilot.press("space", "down", "down", "space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("1 x Conjugation" in line for line in lines)
-        assert not any("Already have" in line for line in lines)
-        assert str(app.screen.query_one("#next", Button).label) == "Create 1 cards"
-        assert all(len(line) <= size[0] for line in lines)
-        assert_inside(app.screen, size)
-        assert _cards(built) == []
-
-        await pilot.press("c")
-        await pilot.pause()
-        assert _conjugation_cards(built) == [[*_slots("ind.pres"), *_slots("ind.perf")]]
-
-    _drive(built, size, script)
-
-
-def test_the_tenses_of_the_conjugation_card_are_marked_and_it_is_not_added_twice(
-    built: Workspace,
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "anrufen")
-        await pilot.press("a", "n", "space", "down", "down", "space", "n", "c")
-        await pilot.pause()
-        await pilot.press("a", "n")
-        await pilot.pause()
-        assert [i for i, p in enumerate(_prompts(app)) if "(has cards)" in p] == [0, 2]
-        assert not app.screen.query_one(SelectionList).selected
-        await pilot.press("space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("nothing new" in line for line in lines)
-        assert any("Already have: 1" in line for line in lines)
-        assert len(_conjugation_cards(built)) == 1
-        await pilot.press("b", "space", "down", "space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("1 x Conjugation" in line for line in lines)
-        await pilot.press("c")
-        await pilot.pause()
-        assert _conjugation_cards(built) == [
-            [*_slots("ind.pres"), *_slots("ind.pret"), *_slots("ind.perf")]
-        ]
-        assert [t for t, _ in _cards(built)].count("meaning_de_en") == 0
-
-    _drive(built, (40, 30), script)
 
 
 def _notes(ws: Workspace) -> list[tuple[str, str | None]]:
@@ -877,52 +798,155 @@ def test_a_resize_keeps_the_highlight_visible(built: Workspace) -> None:
     _drive(built, (40, 30), script)
 
 
-def test_verbs_still_open_the_wizard_until_045(built: Workspace) -> None:
+@pytest.mark.parametrize("size", SIZES)
+def test_anrufen_tenses_on_the_page(built: Workspace, size: tuple[int, int]) -> None:
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "anrufen")
+        await _open_page(app, pilot, "anrufen")
+        prompts = _prompts(app)
+        assert any(p.startswith("English senses") for p in prompts)
+        assert any(p.startswith("Tenses") for p in prompts)
+        assert not any(p.startswith("Usage") for p in prompts)
+        first = _row(app, "Präsens")
+        assert len(prompts) - first == 14
+        assert not app.screen.query_one(SelectionList).selected
+        await _tick(app, pilot, first)
+        await _tick(app, pilot, first + 2)
+        assert isinstance(app.screen, AddWordScreen)
+        status = str(app.screen.query_one("#summary", Static).content)
+        assert "1 x Conjugation" in status
+        assert "Already have" not in status
+        assert str(_create_button(app).label) == "Create 1 cards"
+        _create_visible(app)
+        assert_highlight_visible(app.screen)
+        assert _cards(built) == []
+
+        await pilot.press("c")
+        await pilot.pause()
+        assert _conjugation_cards(built) == [[*_slots("ind.pres"), *_slots("ind.perf")]]
+
+    _drive(built, size, script)
+
+
+def test_adding_a_tense_later_on_the_page(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "anrufen")
+        first = _row(app, "Präsens")
+        await _tick(app, pilot, first)
+        await _tick(app, pilot, first + 2)
+        await pilot.press("c")
+        await pilot.pause()
         await pilot.press("a")
         await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert any("Step 1 of 3" in line for line in static_lines(app.screen, "#step"))
+        assert isinstance(app.screen, AddWordScreen)
+        first = _row(app, "Präsens")
+        assert [
+            i - first for i, p in enumerate(_prompts(app)) if "(has cards)" in p and i >= first
+        ] == [
+            0,
+            2,
+        ]
+        await _tick(app, pilot, first)
+        status = str(app.screen.query_one("#summary", Static).content)
+        assert "nothing new" in status
+        assert "Already have: 1" in status
+        assert len(_conjugation_cards(built)) == 1
+        await _tick(app, pilot, first + 1)
+        assert "1 x Conjugation" in str(app.screen.query_one("#summary", Static).content)
+        await pilot.press("c")
+        await pilot.pause()
+        assert _conjugation_cards(built) == [
+            [*_slots("ind.pres"), *_slots("ind.pret"), *_slots("ind.perf")]
+        ]
+        assert [t for t, _ in _cards(built)].count("meaning_de_en") == 0
 
     _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_anrufen_tenses_on_the_page() -> None:
-    # TODO 044 [SIZES]: English and Tenses sections, 14 tense rows none ticked; tick Präsens and Perfekt:
-    # "Create 1 cards", "1 x Conjugation", no "Already have", still on the page; c writes one card
-    # holding ind.pres and ind.perf
-    ...
+def _summary(app: HaraldApp) -> str:
+    # static_lines cuts the lines the Static wraps
+    return str(app.screen.query_one("#summary", Static).content)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_adding_a_tense_later_on_the_page() -> None:
-    # TODO 044: reopen after the add: Präsens and Perfekt "(has cards)"; Präsens alone gives
-    # "nothing new" and "Already have: 1"; adding Präteritum gives "1 x Conjugation" and c leaves one
-    # card with pres, pret and perf
-    ...
+def test_refusals_show_in_the_status_and_follow_the_ticks(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        loaded = LoadHeadword(built.config).execute("anrufen", "verb").unwrap().unwrap()
+        bare = replace(loaded, entries=(replace(loaded.entries[0], conjugation={}),))
+        await app.push_screen(AddWordScreen(built.config, bare, 0))
+        await pilot.pause()
+        first = _row(app, "Präsens")
+        assert "Refused" not in _summary(app)
+        await _tick(app, pilot, first)
+        assert "Refused" in _summary(app)
+        assert "Conjugation - missing: Präsens (all persons)" in _summary(app)
+        assert "Nothing ticked" not in _summary(app)
+        await _tick(app, pilot, first)
+        assert "Refused" not in _summary(app)
+        assert "missing" not in _summary(app)
+
+        conj = {
+            slot: forms
+            for slot, forms in loaded.entries[0].conjugation.items()
+            if slot not in ("ind.pres.1sg", "ind.pres.2sg", "ind.pres.1pl", "ind.pres.2pl")
+        }
+        partial = replace(loaded.entries[0], conjugation=conj)
+        await app.push_screen(AddWordScreen(built.config, replace(loaded, entries=(partial,)), 0))
+        await pilot.pause()
+        await _tick(app, pilot, _row(app, "Präsens"))
+        assert "Präsens (ich, du, wir, ihr)" in _summary(app)
+
+    _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_refusals_show_in_the_status_and_follow_the_ticks() -> None:
-    # TODO 044 (read str(#summary.content)): bare anrufen, tick Präsens: "Refused" and
-    # "Conjugation - missing: Präsens (all persons)", gone on untick; anrufen minus ind.pres
-    # 1sg/2sg/1pl/2pl: "Präsens (ich, du, wir, ihr)"; SCHLAFEN: "Stammformen - missing: ..."
-    ...
+def test_a_verb_without_principal_parts_names_stammformen_in_the_status(
+    built: Workspace,
+) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, SCHLAFEN, 0))
+        await pilot.pause()
+        assert "Refused" not in _summary(app)
+        await _tick(app, pilot, _row(app, "1."))
+        assert "Stammformen - missing: Präsens, Präteritum, Partizip II, auxiliary" in _summary(app)
+
+    _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_routing_for_verbs_without_a_usage_step() -> None:
-    # TODO 044: SCHLAFEN a opens the page with English, German and Tenses, no Usage; FREUEN a opens
-    # AddWordWizard
-    ...
+def test_routing_for_verbs_without_a_usage_step(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(EntryScreen(built.config, SCHLAFEN))
+        await pilot.pause()
+        await pilot.press("a")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        prompts = _prompts(app)
+        assert any(p.startswith("English senses") for p in prompts)
+        assert any(p.startswith("German definitions") for p in prompts)
+        assert any(p.startswith("Tenses") for p in prompts)
+        assert not any(p.startswith("Usage") for p in prompts)
+        await pilot.press("escape", "escape")
+        await app.push_screen(EntryScreen(built.config, FREUEN))
+        await pilot.pause()
+        await pilot.press("a")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordWizard)
+
+    _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_the_tenses_scroll_at_40x12() -> None:
-    # TODO 044: end reaches the last tense with the status under assert_highlight_visible
-    ...
+def test_the_tenses_scroll_at_40x12(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "anrufen")
+        rows = app.screen.query_one(SelectionList)
+        await pilot.press("end")
+        await pilot.pause()
+        assert rows.highlighted == _enabled(app)[-1]
+        assert str(rows.get_option_at_index(rows.highlighted).prompt) == "Konj. II Futur II"
+        assert_highlight_visible(app.screen)
+        summary = app.screen.query_one("#summary", Static)
+        body = app.screen.query_one("#body")
+        assert body.region.y <= summary.region.y < body.region.bottom
+        _create_visible(app)
+
+    _drive(built, (40, 12), script)
 
 
 @pytest.mark.skip(reason="placeholder")
