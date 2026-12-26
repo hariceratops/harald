@@ -66,7 +66,8 @@ harald-cli prune
 ```console
 $ harald-cli lookup lief          # inflected form → laufen
 lief → laufen (verb)
-laufen  verb
+laufen
+verb
 läuft / lief / ist gelaufen
 1. to walk; to jog; to run
           Präsens Präteritum Perfekt
@@ -78,7 +79,8 @@ ihr       lauft   lieft      seid gelaufen
 sie/Sie   laufen  liefen     sind gelaufen
 Imperativ: lauf, laufe! / lauft!
 $ harald-cli lookup --conj laufen # every tense
-laufen  verb
+laufen
+verb
 läuft / lief / ist gelaufen
 1. to walk; to jog; to run
           Präsens Präteritum Perfekt

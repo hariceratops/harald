@@ -21,7 +21,7 @@ from harald.lexicon.model import (
 )
 
 _ARTICLES = {"m": "der", "f": "die", "n": "das"}
-_NARROW_BELOW = 60
+_EXAMPLES_PER_SENSE = 2
 _AUX_FORMS = {"sein": "ist", "haben": "hat"}
 _DEFAULT_TENSES = TENSES[:3]
 _PERSON_COLUMN = 11
@@ -48,8 +48,6 @@ def _example_line(ex: Example) -> Text:
     line = Text("  " + ex.text)
     if ex.translation:
         line.append(f" — {ex.translation}", style="dim")
-    if ex.ref:
-        line.append(f"  {ex.ref}", style="dim")
     return line
 
 
@@ -58,7 +56,7 @@ def _sense_body(sense: Sense) -> Group:
     if sense.labels:
         gloss.append(f"[{', '.join(sense.labels)}] ", style="italic")
     gloss.append(sense.gloss)
-    return Group(gloss, *(_example_line(ex) for ex in sense.examples))
+    return Group(gloss, *(_example_line(ex) for ex in sense.examples[:_EXAMPLES_PER_SENSE]))
 
 
 def _german_definitions(entries: tuple[GermanEntry, ...]) -> Group:
@@ -79,10 +77,7 @@ def _german_definitions(entries: tuple[GermanEntry, ...]) -> Group:
 
 
 def _german_example_line(index: str | None, ex: GermanExample) -> tuple[str, Text]:
-    line = Text(ex.text)
-    if ex.ref:
-        line.append(f"  {ex.ref}", style="dim")
-    return (f"[{index}]" if index else ""), line
+    return (f"[{index}]" if index else ""), Text(ex.text)
 
 
 def _german_examples(entries: tuple[GermanEntry, ...]) -> Option[Group]:
@@ -92,7 +87,7 @@ def _german_examples(entries: tuple[GermanEntry, ...]) -> Option[Group]:
         grid.add_column(justify="right", no_wrap=True)
         grid.add_column(ratio=1, overflow="fold")
         for sense in entry.senses:
-            for ex in sense.examples:
+            for ex in sense.examples[:_EXAMPLES_PER_SENSE]:
                 grid.add_row(*_german_example_line(sense.index, ex))
         if grid.row_count:
             parts += [Text(entry.label, style="bold"), grid]
@@ -137,7 +132,6 @@ class RenderHeadword:
         self.full_conjugation = full_conjugation
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
-        narrow = options.max_width < _NARROW_BELOW
         label = _pos_label(self.hw.pos)
         if self.hw.via_form:
             yield Text(f"{self.hw.via_form} → {self.hw.lemma} ({label})", style="dim")
@@ -145,20 +139,12 @@ class RenderHeadword:
             yield Text.assemble((self.hw.lemma, "bold"), f"  {label}")
         for entry in self.hw.entries:
             title = Text(_title(self.hw, entry), style="bold")
-            if narrow:
-                yield title
-                yield Text(label, style="dim")
-                if entry.plural:
-                    yield Text(f"Plural: {entry.plural}")
-                if entry.ipa:
-                    yield Text(entry.ipa)
-            else:
-                line = Text.assemble(title, f"  {label}", style="")
-                if entry.plural:
-                    line.append(f"  Plural: {entry.plural}")
-                if entry.ipa:
-                    line.append(f"  {entry.ipa}")
-                yield line
+            yield title
+            yield Text(label, style="dim")
+            if entry.plural:
+                yield Text(f"Plural: {entry.plural}")
+            if entry.ipa:
+                yield Text(entry.ipa)
             if entry.separable_prefix:
                 stem = self.hw.lemma.removeprefix(entry.separable_prefix)
                 yield Text(f"TRENNBAR {entry.separable_prefix}|{stem}", style="bold")
