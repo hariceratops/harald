@@ -7580,6 +7580,9 @@ and 004b (the parallel task graph, with the four criteria in its row).
 | 3.3 | 025 check German → German answers | §5.1, §7.2 `labels` and the per-card gender, §7.14 | records how many German definitions contain their lemma (F4) |
 | 3.4 | 026 notes on senses | §7.2, §7.3, §7.14 Add word, §9 card template, §12.6, §12.8 note frames and the D42 measurement | records the measured overflow in the issue (P64); adds its Termux checks to 009 |
 | 3.5 | 027 audit of checked answers | §7.14 audit, §14.1 | after 200 checked reviews or two weeks; interactive, read-only, stores nothing |
+| – | 040 pick a usage first | `spec-revision-reflexive-transitive-picks.md` §3, §4 | after 039 |
+| – | 041 pair picks per usage | same design, §3, §5 | after 040 |
+| – | 042 changing usage drops picks | same design, §6 | after 040 |
 
 ---
 

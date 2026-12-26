@@ -60,6 +60,8 @@ uv run --with-requirements docs/requirements.txt mkdocs serve -f docs/mkdocs.yml
       or two weeks
 - [ ] One conjugation card per verb, and adding a tense to it later (built;
       the phone check is outstanding)
+- [ ] Pick a usage first in Add word, so a verb's English and German picks
+      agree on reflexive or transitive (built; the phone check is outstanding)
 - [ ] New-card cap and sibling burying; editing a card's note;
       `harald-cli check` after a rebuild, keeping notes and labels
 - [ ] Phrase mode: Tatoeba phrase search, saving a pair as a card, and writing

@@ -23,7 +23,7 @@ Raised later, 2026-11-30:
 | Order | Spec | Findings | State |
 |---|---|---|---|
 | 1 | Single conjugation card | 7 | Interviewed. PRD in `dev/inbox/spec-revision-single-conjugation-card.md`. Add-a-tense decided: a new all-tense card replaces the old one, history kept. Not frozen. |
-| 2 | Consistent reflexive and transitive picks | 8 | Not interviewed. Affects which cards get created, so it follows the conjugation work. |
+| 2 | Consistent reflexive and transitive picks | 8 | Built (issues 040–042). Spec frozen in `dev/specs/spec-revision-reflexive-transitive-picks.md`. |
 | 3 | Leaner lookup output | 2, 3 | Not interviewed. Might fit `change` if it stays a few rendering tweaks. |
 | 4 | Deck creation page | 1 | Not interviewed. Overlaps `harald-data-and-modes.md`, which treats decks as import/export. |
 | 5 | Learning statistics | 4 | Not interviewed. Review history already holds the data. |
