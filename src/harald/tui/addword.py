@@ -152,7 +152,7 @@ class NoteScreen(ModalScreen[str | None]):
         self.dismiss(event.value.strip())
 
 
-class AddWordScreen(Screen[None]):
+class AddWordWizard(Screen[None]):
     TITLE = "Add word"
     BINDINGS = [
         Binding("n", "next", "Next"),
