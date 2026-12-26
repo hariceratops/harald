@@ -13,8 +13,8 @@ by a newer version.
 
 Open an entry (`l`, search, pick a result), then press `a`.
 
-Add word is one page, with a heading per section: English senses, then German
-definitions, then tenses for a verb. A section with nothing to offer is left
+Add word is one page, with a heading per section: usage for some verbs, English
+senses, German definitions, then tenses for a verb. A section with nothing to offer is left
 out.
 
 - English senses: each gives a **German → English** and an
@@ -30,25 +30,22 @@ while nothing is ticked. `end` goes to the last row and shows the status, and
 `pgup` / `pgdn` move a screen. Nothing is written until you create, so `esc`
 costs nothing.
 
-Verbs with usage labels still add in steps for now: `n` goes on and `b` back.
-
 A verb whose senses are labelled with two or more usages (transitive,
-intransitive, reflexive, impersonal) starts with a usage step. Tick one or
-more.
+intransitive, reflexive, impersonal) starts with a Usage section. Tick one or
+more. The English and German sections then list only the senses of the ticked
+usages, under a heading for each. With none ticked they list nothing.
 
-- The pickers then list only the senses of the ticked usages, under a heading
-  for each.
-- A sense without a usage label is listed under every usage.
+- A sense without a usage label is listed under every ticked usage.
 - A sense listed twice is ticked in both places and gives its cards once.
-- A picker with nothing under the ticked usages says so, and `n` moves on.
+- A usage with nothing in a section says so.
 
 For each ticked usage, English senses need a German definition of the same
-usage, and the other way round, unless the other picker lists nothing under it.
-The confirm step names a usage that lacks its partner, and Create waits until
-it has one or its picks are gone.
+usage, and the other way round, unless the other section lists nothing under it.
+The status names a usage that lacks its partner, and Create waits until it has
+one or its picks are gone.
 
-Going back and changing the usages unticks the senses no longer listed, and
-drops their notes.
+Unticking a usage at once unticks the senses no longer listed and drops their
+notes.
 
 <!-- docs: keys add-word -->
 | Key | Does |
@@ -58,7 +55,6 @@ drops their notes.
 | `c` | create the cards |
 | `end` | last row and the status |
 | `pgup` / `pgdn` | a screen up or down |
-| `n` / `b` | next / back (verbs) |
 | `esc` | cancel |
 
 - Rows that already have cards are marked `(has cards)`.
