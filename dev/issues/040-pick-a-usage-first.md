@@ -4,7 +4,7 @@ When a verb's senses carry at least two usages across both editions, Add word
 starts with a usage step. The user ticks one or more usages, and both pickers
 list only matching senses, grouped by usage.
 
-Spec: `dev/inbox/spec-revision-reflexive-transitive-picks.md`
+Spec: `dev/specs/spec-revision-reflexive-transitive-picks.md`
 
 ## Acceptance Criteria
 
@@ -23,3 +23,11 @@ Spec: `dev/inbox/spec-revision-reflexive-transitive-picks.md`
   "(has cards)" marks are unchanged. Nothing is written before Create.
 - The user guide (`docs/user/study.md`, Add a word) describes the usage step
   and the grouped pickers.
+
+## Review 2026-12-26
+- The `Spec:` line points to `dev/inbox/`; the spec is frozen in `dev/specs/`.
+- The design header says the spec is not frozen, and §8 says the README roadmap
+  and triage row are still to do; both are done.
+- `dev/inbox/week-one-findings.md` has the reminder and audio finding numbers
+  swapped under "Open before each interview", says only finding 7 is decided,
+  and still lists finding 8 as open with "none chosen".

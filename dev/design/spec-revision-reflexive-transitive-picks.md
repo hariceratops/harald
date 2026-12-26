@@ -1,7 +1,6 @@
 # Design: consistent usage picks when adding a verb
 
-Spec: `dev/inbox/spec-revision-reflexive-transitive-picks.md`. **It is not
-frozen.** It still sits in `dev/inbox/` and can change under this design.
+Spec: `dev/specs/spec-revision-reflexive-transitive-picks.md`, frozen.
 Issues: `dev/issues/040` (pick a usage first), `041` (pair picks per usage) and
 `042` (changing the usage drops picks).
 
@@ -471,7 +470,7 @@ the fixtures. The `add-word` key table is unchanged, so
   order, 040, 041, 042, works.
 - **Not design work.** The spec's "What follows the spec" also lists the README
   roadmap and the triage row for finding 8 in `dev/inbox/week-one-findings.md`.
-  Both are for whoever moves the spec; this design changes neither.
+  The user did both when freezing the spec; this design changes neither.
 - **010 and 026** stay as the record of the pickers and notes as built (spec).
 - **§15's table** gains three rows:
   - `040 pick a usage first | this design §3, §4 | after 039`;

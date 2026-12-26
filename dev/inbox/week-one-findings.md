@@ -2,7 +2,7 @@
 
 Raised 2026-11-27 after a week of real use. The user ran the phone build at `dc0abcc6` (PR #18, 2026-11-03); `main` was 48 commits ahead, only three of them touching `src/` (CLI help wording, reflexive pronoun accepted in conjugation answers, building the lexicon where Harald runs). Re-check each finding on current `main` before specifying it.
 
-This is a brief, not a spec. Each row below becomes its own `product-owner` interview, in the order given. Nothing here is decided except finding 7.
+This is a brief, not a spec. Each row below becomes its own `product-owner` interview, in the order given. Findings 7 and 8 are decided and built; the rest are not.
 
 ## Findings, as the user wrote them
 
@@ -35,9 +35,8 @@ Raised later, 2026-11-30:
 - **2 and 3 (lookup output):** which surface (the `lookup` CLI output, the TUI entry screen, or both) do "examples" and "references" refer to? Which fields get their own line: pronunciation, plural, trennbar hint and word type is the working reading.
 - **1 (deck page):** does "all the inputs needed to create a deck" mean one screen with name, source words and options instead of a multi-step flow?
 - **4 (statistics):** which numbers (reviews per day, retention, misses per word or card type) and where they show. A graph at 40 columns means text bars or sparklines, not a real chart.
-- **5 (reminder):** how a reminder reaches the phone. On Termux that likely means Termux:API notifications plus a scheduler.
-- **6 (audio):** the source: an offline text-to-speech engine on the phone, or recordings. Data size is the cost; playback is the easy part. Listening practice comes later.
-- **8 (reflexive and transitive):** the two pickers are separate by spec, because the editions number senses differently, so only sense labels can connect them. Check how reliably both editions label usage. Options put to the user, none chosen: show each card's usage; warn at Confirm when the picks differ; choose the usage before the senses. Related: the conjugation card accepts the reflexive pronoun if any sense of the English entry is reflexive, whichever senses were picked.
+- **6 (reminder):** how a reminder reaches the phone. On Termux that likely means Termux:API notifications plus a scheduler.
+- **5 (audio):** the source: an offline text-to-speech engine on the phone, or recordings. Data size is the cost; playback is the easy part. Listening practice comes later.
 
 ## Constraints
 
