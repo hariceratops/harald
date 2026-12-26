@@ -8,12 +8,18 @@ from textual.widget import Widget
 from textual.widgets import Button, Footer, Input, SelectionList, Static
 from textual.widgets._footer import FooterKey
 
+from harald.lexicon.model import Headword
 from harald.tui.addword import AddWordScreen, NoteScreen, PickEntryScreen
 from harald.tui.app import HaraldApp
 from harald.tui.entry import EntryScreen
 from harald.use_cases.lexicon import LoadHeadword
 from tests.conftest import Workspace
-from tests.tui.helpers import assert_highlight_visible, assert_inside, static_lines
+from tests.tui.helpers import (
+    assert_highlight_visible,
+    assert_inside,
+    labelled_verb,
+    static_lines,
+)
 from tests.tui.test_navigation import SIZES, _drive
 from tests.tui.test_usages import ANZIEHEN, FREUEN, GERMAN_ONLY, SCHAEMEN, SCHLAFEN, WASCHEN
 
@@ -840,17 +846,87 @@ def test_every_headword_opens_the_page(built: Workspace) -> None:
     _drive(built, (40, 30), script)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_the_long_verb_keeps_create_and_the_highlight_visible() -> None:
-    # TODO 046 [SIZES]: labelled_verb with 15 English senses (alternating transitive/reflexive), 10
-    # German definitions (half labelled), 14 tenses; tick both usages, down from the first row to the
-    # last tense, after each key assert_highlight_visible and "Create N cards" visible; end shows the
-    # status; pgdn reaches the last row and pgup the first
-    ...
+def _long_verb() -> Headword:
+    en = [
+        (("transitive",) if i % 2 == 0 else ("reflexive",), f"english sense {i + 1}")
+        for i in range(15)
+    ]
+    de = [
+        ((("transitive",) if i % 4 == 0 else ("reflexive",)) if i % 2 == 0 else (), f"Wort {i + 1}")
+        for i in range(10)
+    ]
+    return labelled_verb("lang", en, de)
 
 
-@pytest.mark.skip(reason="placeholder")
-def test_the_long_verb_recomputes_the_status_on_every_tick() -> None:
-    # TODO 046 [40x12]: ten times, space then one pause(); the status's first line equals the
-    # expected total each time. No wall-clock assertion
-    ...
+@pytest.mark.parametrize("size", SIZES)
+def test_the_long_verb_keeps_create_and_the_highlight_visible(
+    built: Workspace, size: tuple[int, int]
+) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, _long_verb(), 0))
+        await pilot.pause()
+        rows = app.screen.query_one(SelectionList)
+        await _tick(app, pilot, _row(app, "transitive"))
+        await _tick(app, pilot, _row(app, "reflexive"))
+        enabled = _enabled(app)
+        assert len(enabled) > 40
+        assert str(rows.get_option_at_index(enabled[-1]).prompt) == "Konj. II Futur II"
+        await pilot.press("home")
+        await pilot.pause()
+        assert rows.highlighted == enabled[0]
+        for row in enabled[1:]:
+            await pilot.press("down")
+            await pilot.pause()
+            assert rows.highlighted == row
+            assert_highlight_visible(app.screen)
+            _create_visible(app)
+
+        await pilot.press("home")
+        await pilot.press("end")
+        await pilot.pause()
+        assert rows.highlighted == enabled[-1]
+        assert_highlight_visible(app.screen)
+        summary = app.screen.query_one("#summary", Static)
+        body = app.screen.query_one("#body")
+        assert body.region.y <= summary.region.y < body.region.bottom
+        _create_visible(app)
+
+        await pilot.press("home")
+        await pilot.pause()
+        for _ in range(len(enabled)):
+            await pilot.press("pagedown")
+            await pilot.pause()
+            assert_highlight_visible(app.screen)
+            _create_visible(app)
+            if rows.highlighted == enabled[-1]:
+                break
+        assert rows.highlighted == enabled[-1]
+        for _ in range(len(enabled)):
+            await pilot.press("pageup")
+            await pilot.pause()
+            assert_highlight_visible(app.screen)
+            _create_visible(app)
+            if rows.highlighted == enabled[0]:
+                break
+        assert rows.highlighted == enabled[0]
+
+    _drive(built, size, script)
+
+
+def test_the_long_verb_recomputes_the_status_on_every_tick(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await app.push_screen(AddWordScreen(built.config, _long_verb(), 0))
+        await pilot.pause()
+        await _tick(app, pilot, _row(app, "transitive"))
+        await _tick(app, pilot, _row(app, "reflexive"))
+        await pilot.press("down", "down", "down")
+        await pilot.pause()
+        for ticked in range(1, 11):
+            await pilot.press("space")
+            await pilot.pause()
+            assert _status(app)[0] == f"Cards to create: {2 * ticked}"
+            assert_highlight_visible(app.screen)
+            await pilot.press("down")
+            await pilot.pause()
+
+    _drive(built, (40, 12), script)
