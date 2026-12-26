@@ -64,7 +64,6 @@ def labelled_verb(
 
 
 def assert_highlight_visible(screen: Screen[Any]) -> None:
-    """The list doesn't scroll itself, and its highlighted row is inside #body's visible rows."""
     rows = screen.query_one("#rows", SelectionList)
     body = screen.query_one("#body")
     assert rows.max_scroll_y == 0, "the list scrolls inside the page"

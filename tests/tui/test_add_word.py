@@ -82,10 +82,6 @@ def _note_box_fits(app: HaraldApp, size: tuple[int, int]) -> None:
     assert app.screen.query_one("#note-hint").region.y <= 6
 
 
-# One-page Add word, design spec-revision-one-page-add-word §11.
-# 043 replaces the noun wizard pilots; 044-046 add to the page.
-
-
 def _row(app: HaraldApp, prefix: str) -> int:
     return next(i for i, p in enumerate(_prompts(app)) if p.startswith(prefix))
 
@@ -580,8 +576,7 @@ def test_adding_a_tense_later_on_the_page(built: Workspace) -> None:
 
 
 def _summary(app: HaraldApp) -> str:
-    # static_lines cuts the lines the Static wraps
-    return str(app.screen.query_one("#summary", Static).content)
+    return "\n".join(_status(app))
 
 
 def test_refusals_show_in_the_status_and_follow_the_ticks(built: Workspace) -> None:
@@ -627,7 +622,7 @@ def test_a_verb_without_principal_parts_names_stammformen_in_the_status(
     _drive(built, (40, 30), script)
 
 
-def test_routing_for_verbs_without_a_usage_step(built: Workspace) -> None:
+def test_a_verb_without_usages_shows_tenses_and_no_usage_section(built: Workspace) -> None:
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         await app.push_screen(EntryScreen(built.config, SCHLAFEN))
         await pilot.pause()

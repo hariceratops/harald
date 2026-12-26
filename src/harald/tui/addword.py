@@ -206,7 +206,6 @@ class AddWordScreen(Screen[None]):
         self._recompute()
 
     def _mark_existing(self) -> bool:
-        """Senses whose cards all exist already: their plan, after dedupe, is empty."""
         entry = self._headword.entries[self._entry_index] if self._entry_index is not None else None
         for i in range(len(entry.senses) if entry else 0):
             planned = PlanWordCards(self._config).execute(
@@ -240,7 +239,6 @@ class AddWordScreen(Screen[None]):
         return True
 
     def _picks(self) -> tuple[list[str], list[int], list[tuple[int, int]], list[str]]:
-        """Ticked usages (USAGES order), English and German positions, tense stems."""
         selected = self.query_one("#rows", SelectionList).selected
         usages = [u for u in USAGES if ("usage", u) in selected]
         en = [v[1] for v in selected if v[0] == "en"]
@@ -369,8 +367,6 @@ class AddWordScreen(Screen[None]):
         self.refresh_bindings()
 
     def _follow(self) -> None:
-        """Scroll #body to the highlighted row, with the headings right above it, and,
-        on the last enabled row, everything below it."""
         rows = self.query_one("#rows", SelectionList)
         body = self.query_one("#body", VerticalScroll)
         row = rows.highlighted

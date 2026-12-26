@@ -13,9 +13,9 @@ by a newer version.
 
 Open an entry (`l`, search, pick a result), then press `a`.
 
-Add word is one page, with a heading per section: usage for some verbs, English
-senses, German definitions, then tenses for a verb. A section with nothing to offer is left
-out.
+Add word is one page, with a heading per section: usage for some verbs,
+English senses, German definitions, then tenses for a verb. A section with
+nothing to offer is left out.
 
 - English senses: each gives a **German → English** and an
   **English → German** card.
