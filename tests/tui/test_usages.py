@@ -1,7 +1,5 @@
 from dataclasses import replace
 
-import pytest
-
 from harald.build.wiktextract_en import LABELS
 from harald.lexicon.model import USAGES, Entry, GermanSense, Headword, Sense
 from harald.tui.addword import listed_under, offered_usages, unpaired_usages
@@ -106,7 +104,5 @@ def test_unpaired_usages() -> None:
     assert unpaired_usages(FREUEN, 0, (), [0], [(0, 0)]) == ()
 
 
-@pytest.mark.skip(reason="placeholder")
 def test_nothing_is_listed_with_no_usage_ticked() -> None:
-    # TODO 045: listed_under(FREUEN, 0, ()) == ((), ()); existing tests unchanged
-    ...
+    assert listed_under(FREUEN, 0, ()) == ((), ())

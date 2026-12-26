@@ -40,7 +40,9 @@ def entry_label(hw: Headword, entry_index: int) -> str:
 
 
 def _matches(labels: tuple[str, ...], usages: Collection[str]) -> bool:
-    return any(u in labels for u in usages) or not any(u in labels for u in USAGES)
+    return any(u in labels for u in usages) or (
+        bool(usages) and not any(u in labels for u in USAGES)
+    )
 
 
 def offered_usages(headword: Headword, entry_index: int | None) -> tuple[str, ...]:
