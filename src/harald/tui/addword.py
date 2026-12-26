@@ -7,6 +7,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.content import Content
+from textual.geometry import Region
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Header, Input, OptionList, SelectionList, Static
 from textual.widgets.option_list import Option
@@ -508,6 +509,287 @@ class AddWordWizard(Screen[None]):
                 self.action_next()
         else:
             self.action_back()
+
+
+class AddWordScreen(Screen[None]):
+    TITLE = "Add word"
+    BINDINGS = [
+        Binding("h", "note", "Note"),
+        Binding("c", "create", "Create"),
+        Binding("escape", "cancel", "Cancel"),
+        # the list doesn't scroll itself, so its own page keys would step by its whole height
+        Binding("pagedown", "page(1)", show=False, priority=True),
+        Binding("pageup", "page(-1)", show=False, priority=True),
+    ]
+
+    def __init__(self, config: Config, headword: Headword, entry_index: int | None) -> None:
+        super().__init__()
+        self._config = config
+        self._headword = headword
+        self._entry_index = entry_index
+        self._have: set[tuple[object, ...]] = set()
+        self._en_notes: dict[int, str] = {}
+        self._de_notes: dict[tuple[int, int], str] = {}
+        self._new_count = 0
+        self._unpaired: tuple[tuple[str, str], ...] = ()
+
+    def compose(self) -> ComposeResult:
+        yield Header(icon="")
+        body = VerticalScroll(id="body")
+        body.can_focus = False
+        with body:
+            yield SelectionList[object](id="rows")
+            yield Static(id="summary")
+        with Horizontal(id="buttons"):
+            yield AddWordWizard._button("Cancel", "cancel")
+            yield AddWordWizard._button("Create 0 cards", "create")
+        yield Footer(compact=True)
+
+    def on_mount(self) -> None:
+        self.sub_title = (
+            entry_label(self._headword, self._entry_index)
+            if self._entry_index is not None
+            else self._headword.lemma
+        )
+        if not self._mark_existing():
+            self.app.pop_screen()
+            return
+        self._rebuild()
+        rows = self.query_one("#rows", SelectionList)
+        rows.action_first()
+        rows.focus()
+        self._recompute()
+
+    def _mark_existing(self) -> bool:
+        """Senses whose cards all exist already: their plan, after dedupe, is empty."""
+        entry = self._headword.entries[self._entry_index] if self._entry_index is not None else None
+        for i in range(len(entry.senses) if entry else 0):
+            planned = PlanWordCards(self._config).execute(
+                self._headword, self._entry_index, [i], []
+            )
+            if planned.is_err:
+                self.notify(str(planned.unwrap_err()), severity="error")
+                return False
+            if not planned.unwrap().cards:
+                self._have.add(("en", i))
+        for e, de_entry in enumerate(self._headword.german):
+            for i, sense in enumerate(de_entry.senses):
+                if sense.index is None:
+                    continue
+                planned = PlanWordCards(self._config).execute(
+                    self._headword, self._entry_index, [], [(e, i)]
+                )
+                if planned.is_err:
+                    self.notify(str(planned.unwrap_err()), severity="error")
+                    return False
+                if not planned.unwrap().cards:
+                    self._have.add(("de", e, i))
+        return True
+
+    def _picks(self) -> tuple[list[str], list[int], list[tuple[int, int]], list[str]]:
+        """Ticked usages (USAGES order), English and German positions, tense stems."""
+        selected = self.query_one("#rows", SelectionList).selected
+        usages = [u for u in USAGES if ("usage", u) in selected]
+        en = [v[1] for v in selected if v[0] == "en"]
+        de = [(v[1], v[2]) for v in selected if v[0] == "de"]
+        tenses = [v[1] for v in selected if v[0] == "tense"]
+        return usages, en, de, tenses
+
+    def _rebuild(self) -> None:
+        rows = self.query_one("#rows", SelectionList)
+        picked = set(rows.selected)
+        at = rows.highlighted
+        rows.clear_options()
+        rows.add_options(self._sections(picked))
+        rows.highlighted = at
+
+    def _sections(self, picked: Collection[object]) -> list[Selection[object]]:
+        out: list[Selection[object]] = []
+
+        def label(content: Content) -> None:
+            out.append(Selection(content, ("label", len(out)), disabled=True))
+
+        def mark(value: tuple[object, ...], note: str) -> str:
+            if value in self._have:
+                return "  (has cards)"
+            return "  + note" if note else ""
+
+        en_listed, de_listed = listed_under(self._headword, self._entry_index, USAGES)
+        if en_listed and self._entry_index is not None:
+            label(Content.styled("English senses (de->en, en->de)", "bold"))
+            for i in en_listed:
+                sense = self._headword.entries[self._entry_index].senses[i]
+                text = f"{i + 1}. {_labelled(sense.labels, sense.gloss)}"
+                text += mark(("en", i), self._en_notes.get(i, ""))
+                out.append(Selection(Content(text), ("en", i), ("en", i) in picked))
+        if de_listed:
+            label(Content.styled("German definitions (de->de)", "bold"))
+            for e, de_entry in enumerate(self._headword.german):
+                if not any(le == e for le, _ in de_listed):
+                    continue
+                label(Content(de_entry.label))
+                for i, de_sense in enumerate(de_entry.senses):
+                    if de_sense.index is None:
+                        label(Content(f"    {de_sense.gloss}"))
+                        continue
+                    if (e, i) not in de_listed:
+                        continue
+                    text = f"[{de_sense.index}] {_labelled(de_sense.labels, de_sense.gloss)}"
+                    text += mark(("de", e, i), self._de_notes.get((e, i), ""))
+                    out.append(Selection(Content(text), ("de", e, i), ("de", e, i) in picked))
+        return out
+
+    def _recompute(self) -> None:
+        usages, en, de, tenses = self._picks()
+        self._unpaired = unpaired_usages(self._headword, self._entry_index, usages, en, de)
+        planned = PlanWordCards(self._config).execute(
+            self._headword, self._entry_index, en, de, tenses, self._en_notes, self._de_notes
+        )
+        summary = self.query_one("#summary", Static)
+        if planned.is_err:
+            self._new_count = 0
+            summary.update(Content(str(planned.unwrap_err())))
+        else:
+            plan = planned.unwrap()
+            by_type = Counter(c.card_type for c in plan.cards)
+            picked = 2 * len(en) + len(de)
+            lines = [f"Cards to create: {len(plan.cards)}"]
+            lines += [f"  {n} x {_CARD_NAMES[t]}" for t, n in by_type.items()]
+            if picked and not plan.cards:
+                lines.append("  nothing new")
+            if not (en or de or tenses):
+                lines.append("Nothing ticked: space ticks a row")
+            if picked > len(plan.cards):
+                lines.append(f"Already have: {picked - len(plan.cards)}")
+            if self._unpaired:
+                lines.append("Lacks a partner")
+                lines += [f"  {usage} - {edition} only" for usage, edition in self._unpaired]
+            if plan.refusals:
+                lines.append("Refused")
+                lines += [
+                    f"  {_CARD_NAMES.get(r.card_type, r.card_type)} - missing: "
+                    f"{', '.join(r.missing)}"
+                    for r in plan.refusals
+                ]
+            self._new_count = len(plan.cards)
+            summary.update(Content("\n".join(lines)))
+        create = self.query_one("#create", Button)
+        create.label = f"Create {self._new_count} cards"
+        create.disabled = self._new_count == 0 or bool(self._unpaired)
+        self.refresh_bindings()
+
+    def _follow(self) -> None:
+        """Scroll #body to the highlighted row, with the headings right above it, and,
+        on the last enabled row, everything below it."""
+        rows = self.query_one("#rows", SelectionList)
+        body = self.query_one("#body", VerticalScroll)
+        row = rows.highlighted
+        if row is None:
+            return
+        top = row
+        while top > 0 and rows.get_option_at_index(top - 1).disabled:
+            top -= 1
+        last = max(i for i in range(rows.option_count) if not rows.get_option_at_index(i).disabled)
+        start = rows.virtual_region.y + top
+        end = body.virtual_size.height if row == last else rows.virtual_region.y + row + 1
+        body.scroll_to_region(
+            Region(0, start, body.size.width, end - start), animate=False, immediate=True
+        )
+
+    def on_selection_list_selection_highlighted(
+        self, event: SelectionList.SelectionHighlighted[object]
+    ) -> None:
+        self.refresh_bindings()
+        self.call_after_refresh(self._follow)
+
+    def on_selection_list_selection_toggled(
+        self, event: SelectionList.SelectionToggled[object]
+    ) -> None:
+        self._recompute()
+        self.call_after_refresh(self._follow)
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self._follow)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "note":
+            rows = self.query_one("#rows", SelectionList)
+            if rows.highlighted is None:
+                return False
+            value = rows.get_option_at_index(rows.highlighted).value
+            return isinstance(value, tuple) and value[0] in ("en", "de")
+        if action == "create":
+            return self._new_count > 0 and not self._unpaired
+        return True
+
+    def action_page(self, direction: int) -> None:
+        rows = self.query_one("#rows", SelectionList)
+        body = self.query_one("#body", VerticalScroll)
+        if rows.highlighted is None:
+            return
+        enabled = [i for i in range(rows.option_count) if not rows.get_option_at_index(i).disabled]
+        target = rows.highlighted + direction * body.scrollable_content_region.height
+        target = min(max(target, enabled[0]), enabled[-1])
+        beyond = [i for i in enabled if (i >= target if direction > 0 else i <= target)]
+        rows.highlighted = beyond[0] if direction > 0 else beyond[-1]
+
+    def action_note(self) -> None:
+        rows = self.query_one("#rows", SelectionList)
+        if rows.highlighted is None:
+            return
+        value = rows.get_option_at_index(rows.highlighted).value
+        assert isinstance(value, tuple)
+        if value in self._have:
+            self.notify("This sense has cards - notes come with card editing", severity="warning")
+            return
+        current = (
+            self._en_notes.get(value[1], "")
+            if value[0] == "en"
+            else self._de_notes.get((value[1], value[2]), "")
+        )
+
+        def stored(note: str | None) -> None:
+            if note is None:
+                return
+            if value[0] == "en":
+                self._en_notes[value[1]] = note
+            else:
+                self._de_notes[(value[1], value[2])] = note
+            if note:
+                rows.select(value)
+            self._rebuild()
+            self._recompute()
+
+        self.app.push_screen(NoteScreen(self._headword.lemma, current), stored)
+
+    def action_cancel(self) -> None:
+        self.app.pop_screen()
+
+    def action_create(self) -> None:
+        _, en, de, tenses = self._picks()
+        planned = PlanWordCards(self._config).execute(
+            self._headword, self._entry_index, en, de, tenses, self._en_notes, self._de_notes
+        )
+        if planned.is_err:
+            self.notify(str(planned.unwrap_err()), severity="error")
+            return
+        plan = planned.unwrap()
+        created = CreateWordCards(self._config).execute(plan, datetime.now(UTC))
+        if created.is_err:
+            self.notify(str(created.unwrap_err()), severity="error")
+            return
+        refused = "".join(
+            f" {r.card_type} refused - missing: {', '.join(r.missing)}." for r in plan.refusals
+        )
+        self.notify(f"{len(created.unwrap())} cards created.{refused}")
+        self.app.pop_screen()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if event.button.id == "create":
+            self.action_create()
+        else:
+            self.action_cancel()
 
 
 def _heading(picker: SelectionList[object], usage: str, listed: bool) -> None:

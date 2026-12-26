@@ -7,7 +7,7 @@ from textual.widgets import Footer, Header, Static
 from harald.config import Config
 from harald.lexicon.model import Headword
 from harald.render import RenderHeadword
-from harald.tui.addword import AddWordWizard, PickEntryScreen
+from harald.tui.addword import AddWordScreen, AddWordWizard, PickEntryScreen
 
 
 class EntryScreen(Screen[None]):
@@ -44,12 +44,16 @@ class EntryScreen(Screen[None]):
     def action_add_word(self) -> None:
         entries = self._headword.entries
         if not entries:
-            self.app.push_screen(AddWordWizard(self._config, self._headword, None))
+            self._push_add_word(None)
         elif len(entries) == 1:
-            self.app.push_screen(AddWordWizard(self._config, self._headword, 0))
+            self._push_add_word(0)
         else:
             self.app.push_screen(PickEntryScreen(self._headword), self._picked_entry)
 
     def _picked_entry(self, index: int | None) -> None:
         if index is not None:
-            self.app.push_screen(AddWordWizard(self._config, self._headword, index))
+            self._push_add_word(index)
+
+    def _push_add_word(self, entry_index: int | None) -> None:
+        screen = AddWordWizard if self._headword.pos == "verb" else AddWordScreen
+        self.app.push_screen(screen(self._config, self._headword, entry_index))

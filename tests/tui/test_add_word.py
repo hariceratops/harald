@@ -5,15 +5,15 @@ from dataclasses import replace
 import pytest
 from textual.pilot import Pilot
 from textual.widget import Widget
-from textual.widgets import Button, Input, SelectionList, Static
+from textual.widgets import Button, Footer, Input, SelectionList, Static
 from textual.widgets._footer import FooterKey
 
-from harald.tui.addword import AddWordWizard, NoteScreen, PickEntryScreen
+from harald.tui.addword import AddWordScreen, AddWordWizard, NoteScreen, PickEntryScreen
 from harald.tui.app import HaraldApp
 from harald.tui.entry import EntryScreen
 from harald.use_cases.lexicon import LoadHeadword
 from tests.conftest import Workspace
-from tests.tui.helpers import assert_inside, static_lines
+from tests.tui.helpers import assert_highlight_visible, assert_inside, static_lines
 from tests.tui.test_navigation import SIZES, _drive
 from tests.tui.test_usages import ANZIEHEN, FREUEN, GERMAN_ONLY, SCHAEMEN, SCHLAFEN, WASCHEN
 
@@ -36,103 +36,6 @@ def _cards(ws: Workspace) -> list[tuple[str, str]]:
         ).fetchall()
 
 
-@pytest.mark.parametrize("size", SIZES)
-def test_add_word_creates_both_meaning_cards(built: Workspace, size: tuple[int, int]) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert_inside(app.screen, size)
-        await pilot.press("space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("1 x German -> English" in line for line in lines)
-        assert any("1 x English -> German" in line for line in lines)
-        assert all(len(line) <= size[0] for line in lines)
-        assert_inside(app.screen, size)
-        assert _cards(built) == []
-
-        await pilot.press("c")
-        await pilot.pause()
-        assert isinstance(app.screen, EntryScreen)
-        assert [t for t, _ in _cards(built)] == ["meaning_de_en", "meaning_en_de"]
-
-    _drive(built, size, script)
-
-
-def test_senses_that_already_have_cards_are_marked(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "space", "n", "c")
-        await pilot.pause()
-        await pilot.press("a")
-        await pilot.pause()
-        options = app.screen.query_one(SelectionList)
-        assert "(has cards)" in str(options.get_option_at_index(0).prompt)
-        assert "(has cards)" not in str(options.get_option_at_index(1).prompt)
-        await pilot.press("space", "n")
-        await pilot.pause()
-        assert any("nothing new" in line for line in static_lines(app.screen, "#summary"))
-        await pilot.press("c")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert len(_cards(built)) == 2
-
-    _drive(built, (40, 30), script)
-
-
-def test_a_headword_with_several_entries_asks_which_one(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Band")
-        await pilot.press("a")
-        await pilot.pause()
-        assert isinstance(app.screen, PickEntryScreen)
-        await pilot.press("enter")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        # English senses, then German definitions, then the confirmation
-        await pilot.press("space", "n")
-        await pilot.pause()
-        picker = app.screen.query_one(SelectionList)
-        assert picker.display
-        await pilot.press("space", "n")
-        await pilot.pause()
-        await pilot.press("c")
-        await pilot.pause()
-        assert sorted(t for t, _ in _cards(built)) == [
-            "meaning_de_de",
-            "meaning_de_en",
-            "meaning_en_de",
-        ]
-
-    _drive(built, (100, 30), script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_picker_steps_hint_at_space_and_an_empty_confirm_says_why(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a")
-        await pilot.pause()
-        step = static_lines(app.screen, "#step")
-        assert any("space ticks a row" in line for line in step)
-        assert all(len(line) <= size[0] for line in step)
-        assert_inside(app.screen, size)
-        await pilot.press("n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert any("Nothing was ticked" in line for line in lines)
-        assert all(len(line) <= size[0] for line in lines)
-        assert_inside(app.screen, size)
-        assert not any("space ticks a row" in line for line in static_lines(app.screen, "#step"))
-        assert _cards(built) == []
-
-    _drive(built, size, script)
-
-
 def test_a_tense_with_no_forms_is_refused_and_not_reported_as_unticked(built: Workspace) -> None:
     async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
         loaded = LoadHeadword(built.config).execute("anrufen", "verb").unwrap().unwrap()
@@ -146,50 +49,6 @@ def test_a_tense_with_no_forms_is_refused_and_not_reported_as_unticked(built: Wo
         assert not any("Nothing was ticked" in line for line in lines)
 
     _drive(built, (100, 30), script)
-
-
-def test_a_german_only_headword_goes_straight_to_the_german_step(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Fernweh")
-        await pilot.press("a")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert any("Step 1 of 2" in line for line in static_lines(app.screen, "#step"))
-        await pilot.press("space", "n", "c")
-        await pilot.pause()
-        assert [t for t, _ in _cards(built)] == ["meaning_de_de"]
-
-    _drive(built, (40, 12), script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_a_noun_without_gender_shows_no_refusal_and_creates_its_card(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Fernweh")
-        await pilot.press("a", "space", "n")
-        await pilot.pause()
-        lines = static_lines(app.screen, "#summary")
-        assert not any("missing" in line for line in lines)
-        assert all(len(line) <= size[0] for line in lines)
-        assert_inside(app.screen, size)
-        await pilot.press("c")
-        await pilot.pause()
-        assert [t for t, _ in _cards(built)] == ["meaning_de_de"]
-
-    _drive(built, size, script)
-
-
-def test_escape_cancels_without_writing(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "space", "n", "escape")
-        await pilot.pause()
-        assert isinstance(app.screen, EntryScreen)
-        assert not built.config.learning_db.exists() or _cards(built) == []
-
-    _drive(built, (40, 30), script)
 
 
 def _conjugation_cards(ws: Workspace) -> list[list[str]]:
@@ -269,16 +128,6 @@ def test_the_tenses_of_the_conjugation_card_are_marked_and_it_is_not_added_twice
     _drive(built, (40, 30), script)
 
 
-def test_a_noun_has_no_tense_step(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a")
-        await pilot.pause()
-        assert any("Step 1 of 2" in line for line in static_lines(app.screen, "#step"))
-
-    _drive(built, (40, 12), script)
-
-
 def _notes(ws: Workspace) -> list[tuple[str, str | None]]:
     with sqlite3.connect(ws.config.learning_db) as db:
         return db.execute("SELECT card_type, content ->> '$.note' FROM card ORDER BY id").fetchall()
@@ -304,164 +153,6 @@ def _note_box_fits(app: HaraldApp, size: tuple[int, int]) -> None:
         if widget.display and widget.region.area:
             assert widget.region.bottom <= size[1], f"{widget} runs past the height"
     assert app.screen.query_one("#note-hint").region.y <= 6
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_h_on_an_english_row_stores_a_note_ticks_the_row_and_the_cards_carry_it(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "h")
-        await pilot.pause()
-        _note_box_fits(app, size)
-        app.screen.query_one(Input).value = "the animal"
-        await pilot.press("enter")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        picker = app.screen.query_one(SelectionList)
-        assert _prompts(app)[0].endswith("  + note")
-        assert "+ note" not in _prompts(app)[1]
-        assert list(picker.selected) == [0]
-        assert picker.highlighted == 0
-        await pilot.press("n")
-        await pilot.press("c")
-        await pilot.pause()
-        assert _notes(built) == [("meaning_de_en", "the animal"), ("meaning_en_de", "the animal")]
-
-    _drive(built, size, script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_h_on_a_german_row_stores_a_note_for_the_de_de_card(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Fernweh")
-        await pilot.press("a", "h")
-        await pilot.pause()
-        _note_box_fits(app, size)
-        app.screen.query_one(Input).value = "wanderlust"
-        await pilot.press("enter")
-        await pilot.pause()
-        assert any(p.endswith("  + note") for p in _prompts(app))
-        assert len(app.screen.query_one(SelectionList).selected) == 1
-        await pilot.press("n", "c")
-        await pilot.pause()
-        assert _notes(built) == [("meaning_de_de", "wanderlust")]
-
-    _drive(built, size, script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_escape_leaves_the_row_unchanged_and_empty_enter_clears_the_note(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "h")
-        await pilot.pause()
-        app.screen.query_one(Input).value = "x"
-        await pilot.press("escape")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert not any("+ note" in p for p in _prompts(app))
-        assert not app.screen.query_one(SelectionList).selected
-
-        await pilot.press("h")
-        await pilot.pause()
-        app.screen.query_one(Input).value = "keep"
-        await pilot.press("enter", "h")
-        await pilot.pause()
-        assert app.screen.query_one(Input).value == "keep"
-        app.screen.query_one(Input).value = ""
-        await pilot.press("enter")
-        await pilot.pause()
-        assert not any("+ note" in p for p in _prompts(app))
-        await pilot.press("n", "c")
-        await pilot.pause()
-        assert _notes(built) == [("meaning_de_en", None), ("meaning_en_de", None)]
-
-    _drive(built, size, script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_the_note_box_wording_and_the_word_warning_that_still_keeps_the_note(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "h")
-        await pilot.pause()
-        hint = app.screen.query_one("#note-hint", Static)
-        assert static_lines(app.screen, "#note-hint") == ["Shown before you answer, both sides"]
-        app.screen.query_one(Input).value = "not a hunde"
-        await pilot.pause()
-        assert static_lines(app.screen, "#note-hint") == ["Shown before you answer, both sides"]
-        app.screen.query_one(Input).value = "a HUND, but small"
-        await pilot.pause()
-        assert static_lines(app.screen, "#note-hint") == ["Contains the word - Enter keeps it"]
-        assert hint.region.width <= size[0]
-        _note_box_fits(app, size)
-        await pilot.press("enter")
-        await pilot.pause()
-        await pilot.press("n", "c")
-        await pilot.pause()
-        assert _notes(built)[0] == ("meaning_de_en", "a HUND, but small")
-
-    _drive(built, size, script)
-
-
-def test_the_note_is_capped_at_36_characters(built: Workspace) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "h")
-        await pilot.pause()
-        await pilot.press(*"x" * 40)
-        assert app.screen.query_one(Input).value == "x" * 36
-
-    _drive(built, (40, 12), script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_a_row_that_has_cards_refuses_a_note(built: Workspace, size: tuple[int, int]) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a", "space", "n", "c")
-        await pilot.pause()
-        await pilot.press("a", "h")
-        await pilot.pause()
-        assert isinstance(app.screen, AddWordWizard)
-        assert any("notes come with card editing" in n.message for n in app._notifications)
-        assert not any("+ note" in p for p in _prompts(app))
-        await pilot.press("down", "h")
-        await pilot.pause()
-        assert isinstance(app.screen, NoteScreen)
-
-    _drive(built, size, script)
-
-
-@pytest.mark.parametrize("size", SIZES)
-def test_the_footer_shows_h_note_on_a_picker_step_and_fits_40_columns(
-    built: Workspace, size: tuple[int, int]
-) -> None:
-    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
-        await _open_entry(app, pilot, "Hund")
-        await pilot.press("a")
-        await pilot.pause()
-        keys = _footer_keys(app)
-        assert [(k, d) for k, d, _ in keys] == [
-            ("n", "Next"),
-            ("h", "Note"),
-            ("b", "Back"),
-            ("esc", "Cancel"),
-        ]
-        assert keys[-1][2] <= min(size[0], 40)
-        await pilot.press("n")
-        await pilot.pause()
-        assert "Note" not in [d for _, d, _ in _footer_keys(app)]
-
-    _drive(built, size, script)
 
 
 # Usage-first pick step, design spec-revision-reflexive-transitive-picks §9.
@@ -751,3 +442,550 @@ def test_picks_that_still_match_survive_a_usage_change(built: Workspace) -> None
         assert list(app.screen.query_one(SelectionList).selected) == [(0, 0)]
 
     _drive(built, (40, 30), script)
+
+
+# One-page Add word, design spec-revision-one-page-add-word §11.
+# 043 replaces the noun wizard pilots; 044-046 add to the page.
+
+
+def _row(app: HaraldApp, prefix: str) -> int:
+    return next(i for i, p in enumerate(_prompts(app)) if p.startswith(prefix))
+
+
+def _status(app: HaraldApp) -> list[str]:
+    return str(app.screen.query_one("#summary", Static).content).splitlines()
+
+
+def _create_button(app: HaraldApp) -> Button:
+    return app.screen.query_one("#create", Button)
+
+
+def _create_visible(app: HaraldApp) -> None:
+    create = _create_button(app)
+    assert create.region.area, "Create is not on screen"
+    assert create.region.bottom <= app.screen.query_one(Footer).region.y
+    assert str(create.label).startswith("Create ")
+
+
+async def _tick(app: HaraldApp, pilot: Pilot[None], row: int) -> None:
+    app.screen.query_one(SelectionList).highlighted = row
+    await pilot.pause()
+    await pilot.press("space")
+    await pilot.pause()
+
+
+async def _open_page(app: HaraldApp, pilot: Pilot[None], word: str) -> None:
+    await _open_entry(app, pilot, word)
+    await pilot.press("a")
+    await pilot.pause()
+    assert isinstance(app.screen, AddWordScreen)
+
+
+def _enabled(app: HaraldApp) -> list[int]:
+    rows = app.screen.query_one(SelectionList)
+    return [i for i in range(rows.option_count) if not rows.get_option_at_index(i).disabled]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_das_band_adds_three_cards_from_one_page(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_entry(app, pilot, "Band")
+        await pilot.press("a")
+        await pilot.pause()
+        assert isinstance(app.screen, PickEntryScreen)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        prompts = _prompts(app)
+        assert "English senses (de->en, en->de)" in prompts
+        assert "German definitions (de->de)" in prompts
+        assert not any(p.startswith(("Tenses", "Usage")) for p in prompts)
+        assert _create_button(app).disabled
+
+        await _tick(app, pilot, _row(app, "1. "))
+        await _tick(app, pilot, _row(app, "[2] "))
+        assert isinstance(app.screen, AddWordScreen)
+        assert str(_create_button(app).label) == "Create 3 cards"
+        status = _status(app)
+        assert status[0] == "Cards to create: 3"
+        assert status[1:] == [
+            "  1 x German -> English",
+            "  1 x English -> German",
+            "  1 x German -> German",
+        ]
+        assert_inside(app.screen, size, scrolls=True)
+        assert_highlight_visible(app.screen)
+        _create_visible(app)
+        assert _cards(built) == []
+
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, EntryScreen)
+        assert sorted(t for t, _ in _cards(built)) == [
+            "meaning_de_de",
+            "meaning_de_en",
+            "meaning_en_de",
+        ]
+
+    _drive(built, size, script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_hund_status_and_cards(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        assert not any(p.startswith("Tenses") for p in _prompts(app))
+        await pilot.press("space")
+        await pilot.pause()
+        assert str(_create_button(app).label) == "Create 2 cards"
+        lines = static_lines(app.screen, "#summary")
+        assert any("1 x German -> English" in line for line in lines)
+        assert any("1 x English -> German" in line for line in lines)
+        assert all(len(line) <= size[0] for line in lines)
+        assert_inside(app.screen, size, scrolls=True)
+        _create_visible(app)
+
+        await pilot.press("c")
+        await pilot.pause()
+        assert [t for t, _ in _cards(built)] == ["meaning_de_en", "meaning_en_de"]
+
+    _drive(built, size, script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_nothing_ticked_disables_create(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        initial = _status(app)
+        assert "Nothing ticked: space ticks a row" in initial
+        assert _create_button(app).disabled
+        assert "c" not in [k for k, _, _ in _footer_keys(app)]
+        _create_visible(app)
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        assert not built.config.learning_db.exists() or _cards(built) == []
+
+        await pilot.press("space")
+        await pilot.pause()
+        assert not _create_button(app).disabled
+        await pilot.press("space")
+        await pilot.pause()
+        assert _status(app) == initial
+        assert _create_button(app).disabled
+        assert "c" not in [k for k, _, _ in _footer_keys(app)]
+
+    _drive(built, size, script)
+
+
+def test_every_tick_and_untick_recomputes_the_status(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        totals = [_status(app)[0]]
+        for keys in (("space",), ("down", "space"), ("up", "space")):
+            await pilot.press(*keys)
+            await pilot.pause()
+            totals.append(_status(app)[0])
+        assert totals == [
+            "Cards to create: 0",
+            "Cards to create: 2",
+            "Cards to create: 4",
+            "Cards to create: 2",
+        ]
+
+    _drive(built, (40, 30), script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_german_only_noun_shows_only_the_german_section(
+    built: Workspace, size: tuple[int, int]
+) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Fernweh")
+        prompts = _prompts(app)
+        assert "German definitions (de->de)" in prompts
+        assert not any(p.startswith("English senses") for p in prompts)
+        await pilot.press("space")
+        await pilot.pause()
+        status = _status(app)
+        assert "  1 x German -> German" in status
+        assert not any("missing" in line for line in status)
+        assert all(len(line) <= size[0] for line in static_lines(app.screen, "#summary"))
+        assert_inside(app.screen, size, scrolls=True)
+        await pilot.press("c")
+        await pilot.pause()
+        assert [t for t, _ in _cards(built)] == ["meaning_de_de"]
+
+    _drive(built, size, script)
+
+
+def test_rows_that_have_cards_are_marked_and_add_nothing(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("space", "c")
+        await pilot.pause()
+        await pilot.press("a")
+        await pilot.pause()
+        prompts = _prompts(app)
+        assert "(has cards)" in prompts[1]
+        assert "(has cards)" not in prompts[2]
+        await pilot.press("space")
+        await pilot.pause()
+        status = _status(app)
+        assert "  nothing new" in status
+        assert "Already have: 2" in status
+        assert _create_button(app).disabled
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        assert len(_cards(built)) == 2
+
+    _drive(built, (40, 30), script)
+
+
+async def _note(app: HaraldApp, pilot: Pilot[None], text: str) -> None:
+    await pilot.press("h")
+    await pilot.pause()
+    app.screen.query_one(Input).value = text
+    await pilot.press("enter")
+    await pilot.pause()
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_notes_on_the_page(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("h")
+        await pilot.pause()
+        _note_box_fits(app, size)
+        app.screen.query_one(Input).value = "the animal"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        rows = app.screen.query_one(SelectionList)
+        assert _prompts(app)[1].endswith("  + note")
+        assert "+ note" not in _prompts(app)[2]
+        assert list(rows.selected) == [("en", 0)]
+        assert rows.highlighted == 1
+        assert _status(app)[0] == "Cards to create: 2"
+        await pilot.press("c")
+        await pilot.pause()
+        assert _notes(built) == [("meaning_de_en", "the animal"), ("meaning_en_de", "the animal")]
+
+    _drive(built, size, script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_note_on_a_german_row(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Fernweh")
+        await pilot.press("h")
+        await pilot.pause()
+        _note_box_fits(app, size)
+        app.screen.query_one(Input).value = "wanderlust"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert any(p.endswith("  + note") for p in _prompts(app))
+        assert len(app.screen.query_one(SelectionList).selected) == 1
+        await pilot.press("c")
+        await pilot.pause()
+        assert _notes(built) == [("meaning_de_de", "wanderlust")]
+
+    _drive(built, size, script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_escape_leaves_the_row_and_empty_enter_clears_the_note(
+    built: Workspace, size: tuple[int, int]
+) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("h")
+        await pilot.pause()
+        app.screen.query_one(Input).value = "x"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        assert not any("+ note" in p for p in _prompts(app))
+        assert not app.screen.query_one(SelectionList).selected
+
+        await _note(app, pilot, "keep")
+        await pilot.press("h")
+        await pilot.pause()
+        assert app.screen.query_one(Input).value == "keep"
+        app.screen.query_one(Input).value = ""
+        await pilot.press("enter")
+        await pilot.pause()
+        assert not any("+ note" in p for p in _prompts(app))
+        await pilot.press("c")
+        await pilot.pause()
+        assert _notes(built) == [("meaning_de_en", None), ("meaning_en_de", None)]
+
+    _drive(built, size, script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_word_warning_keeps_the_note(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("h")
+        await pilot.pause()
+        assert static_lines(app.screen, "#note-hint") == ["Shown before you answer, both sides"]
+        app.screen.query_one(Input).value = "a HUND, but small"
+        await pilot.pause()
+        assert static_lines(app.screen, "#note-hint") == ["Contains the word - Enter keeps it"]
+        _note_box_fits(app, size)
+        await pilot.press("enter")
+        await pilot.pause()
+        await pilot.press("c")
+        await pilot.pause()
+        assert _notes(built)[0] == ("meaning_de_en", "a HUND, but small")
+
+    _drive(built, size, script)
+
+
+def test_the_note_is_capped_at_36_characters(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("h")
+        await pilot.pause()
+        await pilot.press(*"x" * 40)
+        assert app.screen.query_one(Input).value == "x" * 36
+
+    _drive(built, (40, 12), script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_row_that_has_cards_refuses_a_note(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("space", "c")
+        await pilot.pause()
+        await pilot.press("a", "h")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        assert any("notes come with card editing" in n.message for n in app._notifications)
+        assert not any("+ note" in p for p in _prompts(app))
+        await pilot.press("down", "h")
+        await pilot.pause()
+        assert isinstance(app.screen, NoteScreen)
+
+    _drive(built, size, script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_footer_keys_on_the_page(built: Workspace, size: tuple[int, int]) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        keys = _footer_keys(app)
+        assert [(k, d) for k, d, _ in keys] == [("h", "Note"), ("esc", "Cancel")]
+        assert keys[-1][2] <= min(size[0], 40)
+        await pilot.press("space")
+        await pilot.pause()
+        keys = _footer_keys(app)
+        assert [(k, d) for k, d, _ in keys] == [
+            ("h", "Note"),
+            ("c", "Create"),
+            ("esc", "Cancel"),
+        ]
+        assert keys[-1][2] <= min(size[0], 40)
+
+    _drive(built, size, script)
+
+
+def test_esc_with_picks_and_a_note_writes_nothing(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_page(app, pilot, "Hund")
+        await pilot.press("space", "down")
+        await _note(app, pilot, "n")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, EntryScreen)
+        assert not built.config.learning_db.exists() or _cards(built) == []
+
+    _drive(built, (40, 30), script)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_one_scroll_keeps_the_highlight_and_create_visible(
+    built: Workspace, size: tuple[int, int]
+) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_entry(app, pilot, "Band")
+        await pilot.press("a", "enter")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordScreen)
+        rows = app.screen.query_one(SelectionList)
+        body = app.screen.query_one("#body")
+        enabled = _enabled(app)
+        assert rows.highlighted == enabled[0]
+        assert body.scroll_y == 0
+        for row in enabled[1:]:
+            await pilot.press("down")
+            await pilot.pause()
+            assert rows.highlighted == row
+            assert_highlight_visible(app.screen)
+            _create_visible(app)
+
+        await pilot.press("end")
+        await pilot.pause()
+        assert rows.highlighted == enabled[-1]
+        assert_highlight_visible(app.screen)
+        summary = app.screen.query_one("#summary", Static)
+        assert body.region.y <= summary.region.y < body.region.bottom
+        _create_visible(app)
+
+        await pilot.press("home")
+        await pilot.pause()
+        assert rows.highlighted == enabled[0]
+        assert_highlight_visible(app.screen)
+        assert body.scroll_y == 0
+
+        for _ in range(len(enabled)):
+            await pilot.press("pagedown")
+            await pilot.pause()
+            assert rows.highlighted is not None
+            assert_highlight_visible(app.screen)
+            if rows.highlighted == enabled[-1]:
+                break
+        assert rows.highlighted == enabled[-1]
+        for _ in range(len(enabled)):
+            await pilot.press("pageup")
+            await pilot.pause()
+            assert rows.highlighted is not None
+            assert_highlight_visible(app.screen)
+            if rows.highlighted == enabled[0]:
+                break
+        assert rows.highlighted == enabled[0]
+        _create_visible(app)
+
+    _drive(built, size, script)
+
+
+def test_a_resize_keeps_the_highlight_visible(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_entry(app, pilot, "Band")
+        await pilot.press("a", "enter", "end")
+        await pilot.pause()
+        assert_highlight_visible(app.screen)
+        await pilot.resize_terminal(40, 12)
+        await pilot.pause()
+        await pilot.pause()
+        assert_highlight_visible(app.screen)
+        _create_visible(app)
+
+    _drive(built, (40, 30), script)
+
+
+def test_verbs_still_open_the_wizard_until_045(built: Workspace) -> None:
+    async def script(app: HaraldApp, pilot: Pilot[None]) -> None:
+        await _open_entry(app, pilot, "anrufen")
+        await pilot.press("a")
+        await pilot.pause()
+        assert isinstance(app.screen, AddWordWizard)
+        assert any("Step 1 of 3" in line for line in static_lines(app.screen, "#step"))
+
+    _drive(built, (40, 30), script)
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_anrufen_tenses_on_the_page() -> None:
+    # TODO 044 [SIZES]: English and Tenses sections, 14 tense rows none ticked; tick Präsens and Perfekt:
+    # "Create 1 cards", "1 x Conjugation", no "Already have", still on the page; c writes one card
+    # holding ind.pres and ind.perf
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_adding_a_tense_later_on_the_page() -> None:
+    # TODO 044: reopen after the add: Präsens and Perfekt "(has cards)"; Präsens alone gives
+    # "nothing new" and "Already have: 1"; adding Präteritum gives "1 x Conjugation" and c leaves one
+    # card with pres, pret and perf
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_refusals_show_in_the_status_and_follow_the_ticks() -> None:
+    # TODO 044 (read str(#summary.content)): bare anrufen, tick Präsens: "Refused" and
+    # "Conjugation - missing: Präsens (all persons)", gone on untick; anrufen minus ind.pres
+    # 1sg/2sg/1pl/2pl: "Präsens (ich, du, wir, ihr)"; SCHLAFEN: "Stammformen - missing: ..."
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_routing_for_verbs_without_a_usage_step() -> None:
+    # TODO 044: SCHLAFEN a opens the page with English, German and Tenses, no Usage; FREUEN a opens
+    # AddWordWizard
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_the_tenses_scroll_at_40x12() -> None:
+    # TODO 044: end reaches the last tense with the status under assert_highlight_visible
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_freuen_usage_pairing_and_drop_on_the_page() -> None:
+    # TODO 045 [SIZES], AddWordScreen(config, FREUEN, 0): usage rows transitive/reflexive/impersonal
+    # unticked, sections "-- no usage ticked"; tick transitive+reflexive, note on English 1 (ticks
+    # it), German [1] under reflexive: "Lacks a partner", "transitive - English only", "reflexive -
+    # German only", Create disabled, c writes nothing; untick transitive: English 1 unlisted and
+    # unticked, status names reflexive only; re-tick: English 1 unticked, no "+ note"
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_picks_that_still_match_survive_unticking_a_usage_on_the_page() -> None:
+    # TODO 045: ANZIEHEN German [1] ticked with a note under reflexive; tick transitive, untick
+    # reflexive: [1] still ticked with "+ note"
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_pairing_resolved_enables_create_on_the_page() -> None:
+    # TODO 045: add English 2 under reflexive and German [3] under transitive: no "Lacks a partner",
+    # Create enabled, c writes 2 of each meaning card type
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_the_pairing_exception_on_the_page() -> None:
+    # TODO 045: SCHAEMEN both usages ticked: "-- reflexive: nothing listed" in English,
+    # "-- transitive: nothing listed" in German, no "Lacks a partner", Create enabled
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_a_sense_under_two_usages_gives_its_cards_once_on_the_page() -> None:
+    # TODO 045: WASCHEN intransitive+transitive: space on its first row ticks both rows,
+    # selected holds ("en", 0) once, status shows one of each meaning card
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_a_german_only_verb_on_the_page() -> None:
+    # TODO 045: GERMAN_ONLY has Usage, German and Tenses sections and no English section
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_every_headword_opens_the_page() -> None:
+    # TODO 045: anrufen and FREUEN from Entry both open AddWordScreen
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_the_long_verb_keeps_create_and_the_highlight_visible() -> None:
+    # TODO 046 [SIZES]: labelled_verb with 15 English senses (alternating transitive/reflexive), 10
+    # German definitions (half labelled), 14 tenses; tick both usages, down from the first row to the
+    # last tense, after each key assert_highlight_visible and "Create N cards" visible; end shows the
+    # status; pgdn reaches the last row and pgup the first
+    ...
+
+
+@pytest.mark.skip(reason="placeholder")
+def test_the_long_verb_recomputes_the_status_on_every_tick() -> None:
+    # TODO 046 [40x12]: ten times, space then one pause(); the status's first line equals the
+    # expected total each time. No wall-clock assertion
+    ...

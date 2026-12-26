@@ -54,6 +54,14 @@ PickEntryScreen {
     padding: 0 1;
 }
 
+#rows {
+    height: auto;
+    /* OptionList caps itself at 100%, which would make it scroll inside #body */
+    max-height: 999;
+    border: none;
+    padding: 0;
+}
+
 #card {
     width: 100%;
 }
@@ -87,6 +95,8 @@ Screen.-narrow #buttons #reveal,
 Screen.-narrow #buttons #check,
 Screen.-narrow #buttons #home,
 Screen.-narrow #buttons #back,
+Screen.-narrow #buttons #cancel,
+Screen.-narrow #buttons #create,
 Screen.-narrow #buttons #next,
 Screen.-narrow #buttons #cont,
 Screen.-narrow #buttons #grade1,
