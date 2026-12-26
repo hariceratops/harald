@@ -1,10 +1,13 @@
 import io
+from collections.abc import Sequence
 from typing import Any
 
 from rich.console import Console
 from textual.screen import Screen
 from textual.widget import Widget
 from textual.widgets import Static
+
+from harald.lexicon.model import Entry, GermanEntry, GermanSense, Headword, Sense
 
 
 def static_lines(screen: Screen[Any], selector: str) -> list[str]:
@@ -33,4 +36,28 @@ def assert_focus_visible(screen: Screen[Any]) -> None:
     # a widget scrolled wholly out of sight has an empty region, which any region contains
     assert focused.region.area and visible.contains_region(focused.region), (
         f"{focused} at {focused.region} is outside {visible}"
+    )
+
+
+def labelled_verb(
+    lemma: str,
+    en: Sequence[tuple[tuple[str, ...], str]],
+    de: Sequence[tuple[tuple[str, ...], str]],
+    german_only: bool = False,
+) -> Headword:
+    """German definitions are numbered from [1]."""
+    senses = tuple(Sense(gloss, labels, ()) for labels, gloss in en)
+    return Headword(
+        lemma,
+        "verb",
+        () if german_only else (Entry("", None, senses),),
+        (
+            GermanEntry(
+                lemma,
+                tuple(
+                    GermanSense(str(i + 1), gloss, labels, ())
+                    for i, (labels, gloss) in enumerate(de)
+                ),
+            ),
+        ),
     )

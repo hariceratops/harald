@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 
 from textual.app import ComposeResult
@@ -12,7 +13,7 @@ from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
 from harald.config import Config
-from harald.lexicon.model import PERSONS, TENSES, Headword
+from harald.lexicon.model import PERSONS, TENSES, USAGES, Headword
 from harald.text import fold
 from harald.use_cases.cards import CreateWordCards, PlanWordCards
 
@@ -35,6 +36,61 @@ def entry_label(hw: Headword, entry_index: int) -> str:
     if entry.senses:
         parts.append(entry.senses[0].gloss)
     return "  ".join(parts)
+
+
+def _matches(labels: tuple[str, ...], usages: Collection[str]) -> bool:
+    return any(u in labels for u in usages) or not any(u in labels for u in USAGES)
+
+
+def offered_usages(headword: Headword, entry_index: int | None) -> tuple[str, ...]:
+    if headword.pos != "verb":
+        return ()
+    labels = {
+        label
+        for sense in (headword.entries[entry_index].senses if entry_index is not None else ())
+        for label in sense.labels
+    } | {
+        label
+        for de_entry in headword.german
+        for de_sense in de_entry.senses
+        if de_sense.index is not None
+        for label in de_sense.labels
+    }
+    offered = tuple(u for u in USAGES if u in labels)
+    return offered if len(offered) >= 2 else ()
+
+
+def listed_under(
+    headword: Headword, entry_index: int | None, usages: Collection[str]
+) -> tuple[tuple[int, ...], tuple[tuple[int, int], ...]]:
+    senses = headword.entries[entry_index].senses if entry_index is not None else ()
+    en = tuple(i for i, sense in enumerate(senses) if _matches(sense.labels, usages))
+    de = tuple(
+        (e, i)
+        for e, de_entry in enumerate(headword.german)
+        for i, de_sense in enumerate(de_entry.senses)
+        if de_sense.index is not None and _matches(de_sense.labels, usages)
+    )
+    return en, de
+
+
+def unpaired_usages(
+    headword: Headword,
+    entry_index: int | None,
+    usages: Sequence[str],
+    en_picked: Collection[int],
+    de_picked: Collection[tuple[int, int]],
+) -> tuple[tuple[str, str], ...]:
+    unpaired: list[tuple[str, str]] = []
+    for usage in usages:
+        en, de = listed_under(headword, entry_index, (usage,))
+        en_has = any(i in en_picked for i in en)
+        de_has = any(p in de_picked for p in de)
+        if en_has and not de_has and de:
+            unpaired.append((usage, "English"))
+        if de_has and not en_has and en:
+            unpaired.append((usage, "German"))
+    return tuple(unpaired)
 
 
 class PickEntryScreen(ModalScreen[int | None]):
@@ -111,13 +167,16 @@ class AddWordScreen(Screen[None]):
         self._config = config
         self._headword = headword
         self._entry_index = entry_index
+        self._offered = offered_usages(headword, entry_index)
         self._steps = [
+            *(["usage"] if self._offered else []),
             *(["en"] if entry_index is not None and headword.entries[entry_index].senses else []),
             *(["de"] if headword.german else []),
             *(["tense"] if headword.pos == "verb" else []),
             "confirm",
         ]
         self._at = 0
+        self._usages: list[str] = []
         self._en_picked: list[int] = []
         self._de_picked: list[tuple[int, int]] = []
         self._en_have: set[int] = set()
@@ -127,6 +186,7 @@ class AddWordScreen(Screen[None]):
         self._tense_picked: list[str] = []
         self._tense_have: set[str] = set()
         self._new_count = 0
+        self._unpaired: tuple[tuple[str, str], ...] = ()
 
     def compose(self) -> ComposeResult:
         yield Header(icon="")
@@ -195,7 +255,10 @@ class AddWordScreen(Screen[None]):
         return self._steps[self._at]
 
     def _capture(self) -> None:
-        if self._step == "en":
+        if self._step == "usage":
+            selected = self.query_one(SelectionList).selected
+            self._usages = [u for u in self._offered if u in selected]
+        elif self._step == "en":
             self._en_picked = [
                 v for v in self.query_one(SelectionList).selected if isinstance(v, int)
             ]
@@ -216,6 +279,7 @@ class AddWordScreen(Screen[None]):
         confirm.display = step == "confirm"
         total = len(self._steps)
         titles = {
+            "usage": "Usage (pickers list only these)",
             "en": "English senses (each gives a de->en and an en->de card)",
             "de": "German definitions (each gives a de->de card)",
             "tense": "Conjugation tenses (all in one card)",
@@ -226,51 +290,75 @@ class AddWordScreen(Screen[None]):
             Content(f"Step {self._at + 1} of {total}: {titles[step]}{hint}")
         )
         picker.clear_options()
-        if step == "en":
+        groups: list[tuple[str | None, Collection[str]]] = (
+            [(u, (u,)) for u in self._usages] if self._usages else [(None, USAGES)]
+        )
+        if step == "usage":
+            for usage in self._offered:
+                picker.add_option(Selection(Content(usage), usage, usage in self._usages))
+            picker.action_first()
+            picker.focus()
+        elif step == "en":
             entry = self._headword.entries[self._entry_index or 0]
-            for i, sense in enumerate(entry.senses):
-                label = f"{i + 1}. {_labelled(sense.labels, sense.gloss)}"
-                if i in self._en_have:
-                    label += "  (has cards)"
-                elif self._en_notes.get(i):
-                    label += "  + note"
-                picker.add_option(Selection(Content(label), i, i in self._en_picked))
-            picker.highlighted = 0
+            for heading, usages in groups:
+                en_listed, _ = listed_under(self._headword, self._entry_index, usages)
+                if heading is not None:
+                    _heading(picker, heading, bool(en_listed))
+                for i in en_listed:
+                    sense = entry.senses[i]
+                    label = f"{i + 1}. {_labelled(sense.labels, sense.gloss)}"
+                    if i in self._en_have:
+                        label += "  (has cards)"
+                    elif self._en_notes.get(i):
+                        label += "  + note"
+                    picker.add_option(Selection(Content(label), i, i in self._en_picked))
+            picker.action_first()
             picker.focus()
         elif step == "de":
-            for e, de_entry in enumerate(self._headword.german):
-                picker.add_option(Selection(Content(de_entry.label), (e, -1), disabled=True))
-                for i, de_sense in enumerate(de_entry.senses):
-                    if de_sense.index is None:
-                        picker.add_option(
-                            Selection(Content(f"    {de_sense.gloss}"), (e, i), disabled=True)
-                        )
+            for heading, usages in groups:
+                _, de_listed = listed_under(self._headword, self._entry_index, usages)
+                if heading is not None:
+                    _heading(picker, heading, bool(de_listed))
+                for e, de_entry in enumerate(self._headword.german):
+                    if not any(le == e for le, _ in de_listed):
                         continue
-                    label = f"[{de_sense.index}] {_labelled(de_sense.labels, de_sense.gloss)}"
-                    if (e, i) in self._de_have:
-                        label += "  (has cards)"
-                    elif self._de_notes.get((e, i)):
-                        label += "  + note"
-                    picker.add_option(Selection(Content(label), (e, i), (e, i) in self._de_picked))
-            picker.highlighted = next(
-                i for i in range(picker.option_count) if not picker.get_option_at_index(i).disabled
-            )
+                    picker.add_option(Selection(Content(de_entry.label), (e, -1), disabled=True))
+                    for i, de_sense in enumerate(de_entry.senses):
+                        if de_sense.index is None:
+                            picker.add_option(
+                                Selection(Content(f"    {de_sense.gloss}"), (e, i), disabled=True)
+                            )
+                            continue
+                        if (e, i) not in de_listed:
+                            continue
+                        label = f"[{de_sense.index}] {_labelled(de_sense.labels, de_sense.gloss)}"
+                        if (e, i) in self._de_have:
+                            label += "  (has cards)"
+                        elif self._de_notes.get((e, i)):
+                            label += "  + note"
+                        picker.add_option(
+                            Selection(Content(label), (e, i), (e, i) in self._de_picked)
+                        )
+            picker.action_first()
             picker.focus()
         elif step == "tense":
             for stem, name in TENSES:
                 label = f"{name}  (has cards)" if stem in self._tense_have else name
                 picker.add_option(Selection(Content(label), stem, stem in self._tense_picked))
-            picker.highlighted = 0
+            picker.action_first()
             picker.focus()
         else:
             self._show_confirm()
         self.query_one("#back", Button).label = "Cancel" if self._at == 0 else "< Back"
         advance = self.query_one("#next", Button)
         advance.label = f"Create {self._new_count} cards" if step == "confirm" else "Next >"
-        advance.disabled = step == "confirm" and self._new_count == 0
+        advance.disabled = step == "confirm" and (self._new_count == 0 or bool(self._unpaired))
         self.refresh_bindings()
 
     def _show_confirm(self) -> None:
+        self._unpaired = unpaired_usages(
+            self._headword, self._entry_index, self._usages, self._en_picked, self._de_picked
+        )
         planned = PlanWordCards(self._config).execute(
             self._headword,
             self._entry_index,
@@ -302,6 +390,9 @@ class AddWordScreen(Screen[None]):
             lines.append("Nothing was ticked: b goes back, space ticks a row")
         if picked > len(plan.cards):
             lines.append(f"Already have: {picked - len(plan.cards)}")
+        if self._unpaired:
+            lines.append("Lacks a partner (b goes back)")
+            lines += [f"  {usage} - {edition} only" for usage, edition in self._unpaired]
         lines.append("Refused")
         lines += [
             f"  {_CARD_NAMES.get(r.card_type, r.card_type)} - missing: {', '.join(r.missing)}"
@@ -317,13 +408,26 @@ class AddWordScreen(Screen[None]):
         if action == "note":
             return self._step in ("en", "de")
         if action == "create":
-            return last and self._new_count > 0
+            return last and self._new_count > 0 and not self._unpaired
         return True
 
     def action_next(self) -> None:
         self._capture()
+        if self._step == "usage":
+            if not self._usages:
+                self.notify("Tick at least one usage", severity="warning")
+                return
+            self._drop_unlisted()
         self._at += 1
         self._show()
+
+    def _drop_unlisted(self) -> None:
+        # notes go too, ticked or not, so an unlisted sense's note can't return with its usage
+        en, de = listed_under(self._headword, self._entry_index, self._usages)
+        self._en_picked = [i for i in self._en_picked if i in en]
+        self._de_picked = [p for p in self._de_picked if p in de]
+        self._en_notes = {i: note for i, note in self._en_notes.items() if i in en}
+        self._de_notes = {p: note for p, note in self._de_notes.items() if p in de}
 
     def action_note(self) -> None:
         picker = self.query_one("#picker", SelectionList)
@@ -404,6 +508,11 @@ class AddWordScreen(Screen[None]):
                 self.action_next()
         else:
             self.action_back()
+
+
+def _heading(picker: SelectionList[object], usage: str, listed: bool) -> None:
+    label = f"-- {usage}" if listed else f"-- {usage}: nothing listed"
+    picker.add_option(Selection(Content(label), usage, disabled=True))
 
 
 def _labelled(labels: tuple[str, ...], gloss: str) -> str:
