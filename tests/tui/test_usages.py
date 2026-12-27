@@ -102,3 +102,7 @@ def test_unpaired_usages() -> None:
     assert unpaired_usages(SCHAEMEN, 0, both, [0], [(0, 0)]) == ()
     assert unpaired_usages(GERMAN_ONLY, None, both, [], [(0, 0)]) == ()
     assert unpaired_usages(FREUEN, 0, (), [0], [(0, 0)]) == ()
+
+
+def test_nothing_is_listed_with_no_usage_ticked() -> None:
+    assert listed_under(FREUEN, 0, ()) == ((), ())

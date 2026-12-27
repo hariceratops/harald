@@ -5,7 +5,7 @@ from typing import Any
 from rich.console import Console
 from textual.screen import Screen
 from textual.widget import Widget
-from textual.widgets import Static
+from textual.widgets import SelectionList, Static
 
 from harald.lexicon.model import Entry, GermanEntry, GermanSense, Headword, Sense
 
@@ -60,4 +60,15 @@ def labelled_verb(
                 ),
             ),
         ),
+    )
+
+
+def assert_highlight_visible(screen: Screen[Any]) -> None:
+    rows = screen.query_one("#rows", SelectionList)
+    body = screen.query_one("#body")
+    assert rows.max_scroll_y == 0, "the list scrolls inside the page"
+    assert rows.highlighted is not None, "nothing is highlighted"
+    y = body.region.y + rows.virtual_region.y + rows.highlighted - round(body.scroll_y)
+    assert body.region.y <= y < body.region.bottom, (
+        f"row {rows.highlighted} at y={y} is outside {body.region}"
     )

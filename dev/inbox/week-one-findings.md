@@ -25,7 +25,7 @@ Raised later, 2026-11-30:
 | 1 | Single conjugation card | 7 | Interviewed. PRD in `dev/inbox/spec-revision-single-conjugation-card.md`. Add-a-tense decided: a new all-tense card replaces the old one, history kept. Not frozen. |
 | 2 | Consistent reflexive and transitive picks | 8 | Built (issues 040–042). Spec frozen in `dev/specs/spec-revision-reflexive-transitive-picks.md`. |
 | 3 | Leaner lookup output | 2, 3 | Not interviewed. Might fit `change` if it stays a few rendering tweaks. |
-| 4 | Deck creation page | 1 | Not interviewed. Overlaps `harald-data-and-modes.md`, which treats decks as import/export. |
+| 4 | One-page Add word | 1 | Interviewed. Spec frozen in `dev/specs/spec-revision-one-page-add-word.md`; issues 043–046, design written. "Create a deck" meant Add word. Named decks stay out (issue 016, `harald-data-and-modes.md`). |
 | 5 | Learning statistics | 4 | Not interviewed. Review history already holds the data. |
 | 6 | Practice reminder | 6 | Not interviewed. Likely phone-only. |
 | 7 | Pronunciation audio | 5 | Not interviewed. Costs data size. |
@@ -33,7 +33,6 @@ Raised later, 2026-11-30:
 ## Open before each interview
 
 - **2 and 3 (lookup output):** which surface (the `lookup` CLI output, the TUI entry screen, or both) do "examples" and "references" refer to? Which fields get their own line: pronunciation, plural, trennbar hint and word type is the working reading.
-- **1 (deck page):** does "all the inputs needed to create a deck" mean one screen with name, source words and options instead of a multi-step flow?
 - **4 (statistics):** which numbers (reviews per day, retention, misses per word or card type) and where they show. A graph at 40 columns means text bars or sparklines, not a real chart.
 - **6 (reminder):** how a reminder reaches the phone. On Termux that likely means Termux:API notifications plus a scheduler.
 - **5 (audio):** the source: an offline text-to-speech engine on the phone, or recordings. Data size is the cost; playback is the easy part. Listening practice comes later.

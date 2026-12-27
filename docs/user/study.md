@@ -13,45 +13,55 @@ by a newer version.
 
 Open an entry (`l`, search, pick a result), then press `a`.
 
-- Pick English senses: each gives a **German → English** and an
+Add word is one page, with a heading per section: usage for some verbs,
+English senses, German definitions, then tenses for a verb. A section with
+nothing to offer is left out.
+
+- English senses: each gives a **German → English** and an
   **English → German** card.
-- Pick German definitions: each gives a **German → German** card.
-- Verbs also get a **Stammformen** card and offer tenses (none ticked). All
-  ticked tenses go into one **conjugation** card for the verb.
+- German definitions: each gives a **German → German** card.
+- Verbs also get a **Stammformen** card and a Tenses section (none ticked).
+  All ticked tenses go into one **conjugation** card for the verb.
 - Nouns get no article card. The article is part of the answer.
 
-A verb whose senses are labelled with two or more usages (transitive,
-intransitive, reflexive, impersonal) starts with a usage step. Tick one or
-more.
+`space`, `enter` or a tap ticks a row. The Create button counts the cards as you
+tick. The status after the last section lists them by type, and Create stays off
+while nothing is ticked. `end` goes to the last row and shows the status, and
+`pgup` / `pgdn` move a screen. Nothing is written until you create, so `esc`
+costs nothing.
 
-- The pickers then list only the senses of the ticked usages, under a heading
-  for each.
-- A sense without a usage label is listed under every usage.
+A verb whose senses are labelled with two or more usages (transitive,
+intransitive, reflexive, impersonal) starts with a Usage section. Tick one or
+more. The English and German sections then list only the senses of the ticked
+usages, under a heading for each. With none ticked they list nothing.
+
+- A sense without a usage label is listed under every ticked usage.
 - A sense listed twice is ticked in both places and gives its cards once.
-- A picker with nothing under the ticked usages says so, and `n` moves on.
+- A usage with nothing in a section says so.
 
 For each ticked usage, English senses need a German definition of the same
-usage, and the other way round, unless the other picker lists nothing under it.
-The confirm step names a usage that lacks its partner, and Create waits until
-it has one or its picks are gone.
+usage, and the other way round, unless the other section lists nothing under it.
+The status names a usage that lacks its partner, and Create waits until it has
+one or its picks are gone.
 
-Going back and changing the usages unticks the senses no longer listed, and
-drops their notes.
+Unticking a usage at once unticks the senses no longer listed and drops their
+notes.
 
 <!-- docs: keys add-word -->
 | Key | Does |
 |---|---|
-| `space` | tick or untick a row |
-| `n` / `b` | next / back |
+| `space` / `enter` | tick or untick a row |
 | `h` | add a note to the row |
-| `c` | confirm and create |
+| `c` | create the cards |
+| `end` | last row and the status |
+| `pgup` / `pgdn` | a screen up or down |
 | `esc` | cancel |
 
 - Rows that already have cards are marked `(has cards)`.
 - A verb whose data lacks a principal part is refused the Stammformen card,
-  and the confirm step names the missing forms.
+  and the status names the missing forms.
 - On the conjugation card, a person with no form is left out, and so is a tense
-  with no forms. The confirm step names them. If no ticked tense has a form,
+  with no forms. The status names them. If no ticked tense has a form,
   the card is refused.
 
 ### Adding a tense later

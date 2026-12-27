@@ -38,20 +38,12 @@ PickEntryScreen {
     align: center middle;
 }
 
-#step {
-    padding: 0 1;
+#rows {
     height: auto;
-}
-
-#picker {
-    height: 1fr;
+    /* OptionList caps itself at 100%, which would make it scroll inside #body */
+    max-height: 999;
     border: none;
-    border-top: solid $primary;
-}
-
-#confirm {
-    height: 1fr;
-    padding: 0 1;
+    padding: 0;
 }
 
 #card {
@@ -86,8 +78,8 @@ Screen.-narrow #buttons Button {
 Screen.-narrow #buttons #reveal,
 Screen.-narrow #buttons #check,
 Screen.-narrow #buttons #home,
-Screen.-narrow #buttons #back,
-Screen.-narrow #buttons #next,
+Screen.-narrow #buttons #cancel,
+Screen.-narrow #buttons #create,
 Screen.-narrow #buttons #cont,
 Screen.-narrow #buttons #grade1,
 Screen.-narrow #buttons #grade2 {
