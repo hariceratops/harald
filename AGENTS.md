@@ -16,6 +16,8 @@ Broad exception catching at failure seams: `harald.infrastructure.uow.DbTransact
 
 A function whose "no value" is an expected outcome (a parser skipping a line, a lookup that may find nothing) returns `harald.core.option.Option`, not `X | None`; failures that carry a reason stay `Result`. Record and model fields that map to nullable columns stay `X | None`, converted at the boundary with `to_optional()`.
 
+`.envrc` sets the virtual environment and `PATH` for direnv and nothing else: no keys, tokens or other secrets, now or later. Run `direnv allow` once per checkout.
+
 ## Documentation
 
 `docs/` is the user-facing description of behaviour, published to GitHub Pages from `main`; the README is only a pitch that points to it. A slice that changes user-visible behaviour updates the matching page in the same PR.
