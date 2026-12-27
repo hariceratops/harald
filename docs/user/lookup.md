@@ -17,7 +17,8 @@ Several words are joined into one query. Every option is in the
 ```console
 $ harald-cli lookup lief
 lief → laufen (verb)
-laufen  verb
+laufen
+verb
 läuft / lief / ist gelaufen
 1. to walk; to jog; to run
           Präsens Präteritum Perfekt
@@ -35,10 +36,9 @@ An entry shows, when the data has them:
 - English glosses per sense, with register labels
 - German-edition definitions, as a separate block with their own numbering
   (the two editions cannot be matched sense by sense)
-- gender and plural
+- the word (with its article for nouns), its type, plural and IPA, each on its own line
 - conjugation (`--conj` expands every tense)
-- IPA
-- examples: English-edition examples with translations, per sense; German-edition examples in a separate block, marked untranslated
+- examples: up to two per sense. English-edition examples carry translations; German-edition examples are in a separate block, marked untranslated. Citations are not shown
 
 Quotation examples are shown verbatim, typos included.
 

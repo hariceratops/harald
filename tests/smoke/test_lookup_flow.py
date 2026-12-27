@@ -102,7 +102,7 @@ def test_lookup_shows_ipa_labels_and_examples(workspace: Workspace) -> None:
     assert "[derogatory] person who is despicable" in res.stdout
     assert "Der Hund bellt. — The dog barks." in res.stdout
     assert "Der  Hundt lief  daron." in res.stdout
-    assert "Anon., 1850" in res.stdout
+    assert "Anon., 1850" not in res.stdout
 
 
 def test_lookup_band_shows_german_definitions_and_untranslated_examples(

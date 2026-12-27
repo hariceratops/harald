@@ -11,7 +11,8 @@ keep what is worth keeping as a spaced-repetition card.
 ```console
 $ harald-cli lookup lief
 lief → laufen (verb)
-laufen  verb
+laufen
+verb
 läuft / lief / ist gelaufen
 1. to walk; to jog; to run
           Präsens Präteritum Perfekt
